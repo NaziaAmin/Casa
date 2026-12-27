@@ -1,0 +1,588 @@
+import io
+import math
+import os
+from datetime import date
+
+import httpx
+from dotenv import load_dotenv
+from flask import Flask, redirect, render_template_string, request, session
+from PIL import Image, ImageOps
+from supabase import create_client
+
+load_dotenv()
+app = Flask(__name__)
+app.secret_key = os.environ["FLASK_SECRET"]
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = "RENDER" in os.environ  # HTTPS only when online
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB per save
+
+FLAGS = {"smokes": "I smoke", "pets": "I have a pet",
+         "no_smokers": "Dealbreaker: no smokers", "no_pets": "Dealbreaker: no pets"}
+
+
+def storage(method, path, **kwargs):
+    headers = {"apikey": os.environ["SUPABASE_KEY"],
+               "Authorization": f"Bearer {session['token']}", **kwargs.pop("headers", {})}
+    url = f"{os.environ['SUPABASE_URL']}/storage/v1/object/{path}"
+    return httpx.request(method, url, headers=headers, timeout=30, **kwargs)
+
+
+def upload_photo(file, name):
+    # Re-saving the picture removes hidden details such as GPS location
+    image = ImageOps.exif_transpose(Image.open(file.stream)).convert("RGB")
+    image.thumbnail((900, 900))
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=85)
+    storage("POST", f"photos/{session['user_id']}/{name}.jpg", content=out.getvalue(),
+            headers={"Content-Type": "image/jpeg", "x-upsert": "true"}).raise_for_status()
+
+
+def photo_url(user_id, name):
+    reply = storage("POST", f"sign/photos/{user_id}/{name}.jpg", json={"expiresIn": 3600})
+    if reply.status_code != 200:
+        return None
+    return os.environ["SUPABASE_URL"] + "/storage/v1" + reply.json()["signedURL"]
+
+# column: (question, answers, weight out of 100)
+QUESTIONS = {
+    "clean": ("Cleanliness", ["Very tidy", "Relaxed"], 30),
+    "sleep": ("Sleep", ["Early sleeper", "Night owl"], 25),
+    "guests": ("Guests", ["Rarely", "Often"], 20),
+    "food": ("Food", ["Vegetarian", "Non-vegetarian"], 15),
+    "hobby": ("Free time", ["Films", "Fitness", "Music", "Reading"], 10),
+}
+
+CITIES = ["Delhi", "Gurugram", "Noida", "Mumbai", "Bengaluru", "Pune",
+          "Hyderabad", "Chennai", "Kolkata", "Ahmedabad", "Jaipur", "Other"]
+
+# Approximate centre of each Delhi area (latitude, longitude)
+AREAS = {
+    "Lajpat Nagar": (28.568, 77.243), "Amar Colony": (28.564, 77.243),
+    "Defence Colony": (28.573, 77.232), "South Extension": (28.572, 77.221),
+    "Malviya Nagar": (28.534, 77.210), "Saket": (28.525, 77.207),
+    "Hauz Khas": (28.549, 77.200), "Satya Niketan": (28.588, 77.168),
+    "Kalkaji": (28.539, 77.259), "Nehru Place": (28.549, 77.252),
+    "Karol Bagh": (28.651, 77.190), "Rajendra Nagar": (28.641, 77.184),
+    "Kamla Nagar": (28.681, 77.205), "GTB Nagar": (28.698, 77.207),
+    "Mukherjee Nagar": (28.707, 77.211), "Laxmi Nagar": (28.630, 77.277),
+    "Dwarka": (28.592, 77.046), "Rohini": (28.738, 77.115),
+}
+
+
+def distance_km(a, b):
+    """Rough distance between two area centres, or None if unknown."""
+    spots = {name.lower(): spot for name, spot in AREAS.items()}
+    p, q = spots.get(a.strip().lower()), spots.get(b.strip().lower())
+    if not p or not q:
+        return None
+    north = (p[0] - q[0]) * 111
+    east = (p[1] - q[1]) * 111 * math.cos(math.radians(p[0]))
+    return math.hypot(north, east)
+
+STATES = """Andhra Pradesh,Arunachal Pradesh,Assam,Bihar,Chhattisgarh,Goa,Gujarat,Haryana,
+Himachal Pradesh,Jharkhand,Karnataka,Kerala,Madhya Pradesh,Maharashtra,Manipur,Meghalaya,
+Mizoram,Nagaland,Odisha,Punjab,Rajasthan,Sikkim,Tamil Nadu,Telangana,Tripura,Uttar Pradesh,
+Uttarakhand,West Bengal,Andaman and Nicobar Islands,Chandigarh,
+Dadra and Nagar Haveli and Daman and Diu,Delhi,Jammu and Kashmir,Ladakh,Lakshadweep,Puducherry"""
+STATES = [name.strip() for name in STATES.split(",")]
+RELIGIONS = ["Hindu", "Muslim", "Sikh", "Christian", "Buddhist", "Jain", "Parsi", "Other"]
+
+# field: (label, choices, choice that means "skip")
+PRIVATE = {
+    "home_state": ("My home state", STATES, "Prefer not to say"),
+    "religion": ("My religion", RELIGIONS, "Prefer not to say"),
+    "want_state": ("Preferred home state", STATES, "Any"),
+    "want_religion": ("Preferred religion", RELIGIONS, "Any"),
+}
+
+
+def db():
+    # A fresh client each time, so users never share a login
+    client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
+    if "token" in session:
+        client.postgrest.auth(session["token"])
+    return client
+
+
+STYLE = """<!doctype html><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casa</title>
+<style>
+body{font-family:system-ui;max-width:360px;margin:auto;padding:20px;background:#eef2fb;color:#1d2150}
+input,select,button{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #1d2150;font-size:16px}
+button{background:#b4236b;color:white;border:0}
+</style>
+<h1>Casa</h1><p><b>{{ msg }}</b></p>
+"""
+
+LOGIN = STYLE + """
+<form method="post">
+<input name="email" type="email" placeholder="Email" required>
+<input name="password" type="password" placeholder="Password (8+ characters)" minlength="8" required>
+<button name="action" value="login">Log in</button>
+<label><input type="checkbox" name="adult" style="width:auto"> I am 18 or older and accept the <a href="/privacy">privacy policy</a> (needed to sign up)</label>
+<button name="action" value="signup">Sign up</button>
+</form>"""
+
+TABS = '<p><a href="/profile">My profile</a> | <a href="/matches">Matches</a> | <a href="/community">Community</a> | <a href="/flat">My flat</a> | <a href="/events">Events</a></p>'
+
+PROFILE = STYLE + TABS + """
+<form method="post" enctype="multipart/form-data">
+<input name="name" placeholder="First name" value="{{ p.get('name', '') }}" required>
+<select name="looking_for">
+<option value="room" {% if p.get('looking_for') == 'room' %}selected{% endif %}>I need a room</option>
+<option value="flatmate" {% if p.get('looking_for') == 'flatmate' %}selected{% endif %}>I have a room</option>
+</select>
+<label>City<select name="city">
+{% for city in cities %}<option {% if p.get('city') == city %}selected{% endif %}>{{ city }}</option>{% endfor %}
+</select></label>
+<input name="area" list="areas" placeholder="Area, e.g. Lajpat Nagar" value="{{ p.get('area', '') }}" required>
+<datalist id="areas">{% for a in areas %}<option value="{{ a }}">{% endfor %}</datalist>
+<label>Show people within<select name="radius">
+{% for r in [2, 5, 10, 0] %}<option value="{{ r }}" {% if p.get('radius', 0) == r %}selected{% endif %}>{{ r ~ ' km' if r else 'Whole city' }}</option>{% endfor %}
+</select></label>
+<input name="budget" type="number" min="1" placeholder="Monthly budget or rent share" value="{{ p.get('budget', '') }}" required>
+{% for key, q in questions.items() %}
+<label>{{ q[0] }}<select name="{{ key }}">
+{% for answer in q[1] %}<option value="{{ loop.index0 }}" {% if p.get(key) == loop.index0 %}selected{% endif %}>{{ answer }}</option>{% endfor %}
+</select></label>
+{% endfor %}
+{% for key, f in private.items() %}
+<label>{{ f[0] }}<select name="{{ key }}">
+{% for choice in [f[2]] + f[1] %}<option {% if p.get(key) == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}
+</select></label>
+{% endfor %}
+<label>Your photo<input type="file" name="me_photo" accept="image/*"></label>
+<label>Room photo<input type="file" name="room_photo" accept="image/*"></label>
+<h3>Room details</h3>
+<input name="deposit" type="number" min="0" placeholder="Deposit (₹)" value="{{ p.get('deposit') if p.get('deposit') is not none else '' }}">
+<select name="furnished">{% for c in ['Furnishing: any', 'Furnished', 'Semi-furnished', 'Unfurnished'] %}<option {% if p.get('furnished') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+<label>Move-in date<input name="move_in" type="date" value="{{ p.get('move_in') or '' }}"></label>
+<input name="metro" placeholder="Nearest metro" value="{{ p.get('metro') or '' }}">
+<h3>Commute (Delhi only)</h3>
+<input name="commute_area" list="areas" placeholder="College or office area" value="{{ p.get('commute_area') or '' }}">
+<select name="max_commute">{% for m in [0, 30, 45, 60] %}<option value="{{ m }}" {% if p.get('max_commute', 0) == m %}selected{% endif %}>{{ 'Up to %d minutes' % m if m else 'Any commute' }}</option>{% endfor %}</select>
+{% for key, label in flags.items() %}<label><input type="checkbox" name="{{ key }}" style="width:auto" {% if p.get(key) %}checked{% endif %}> {{ label }}</label>{% endfor %}
+<button>Save profile</button>
+</form>
+<form method="post" action="/logout"><button>Log out</button></form>
+<form method="post" action="/delete">
+<label><input type="checkbox" required style="width:auto"> Delete my account permanently</label>
+<button>Delete account</button></form>"""
+
+
+@app.route("/", methods=["GET", "POST"])
+def login():
+    msg = ""
+    if request.method == "POST":
+        creds = {"email": request.form["email"], "password": request.form["password"]}
+        try:
+            if request.form["action"] == "signup" and "adult" not in request.form:
+                msg = "You must be 18+ and accept the privacy policy to sign up."
+            elif request.form["action"] == "signup":
+                db().auth.sign_up(creds)
+                msg = "Check your email and click the link, then log in."
+            else:
+                result = db().auth.sign_in_with_password(creds)
+                session["token"] = result.session.access_token
+                session["user_id"] = result.user.id
+                return redirect("/profile")
+        except Exception as e:
+            msg = str(e)
+    return render_template_string(LOGIN, msg=msg)
+
+
+@app.route("/profile", methods=["GET", "POST"])
+def profile():
+    if "token" not in session:
+        return redirect("/")
+    msg = ""
+    try:
+        table = db().table("profiles")
+        if request.method == "POST":
+            data = {k: request.form[k] for k in ("name", "looking_for", "city", "area", "budget", "radius", *QUESTIONS)}
+            data["id"] = session["user_id"]
+            data.update({k: k in request.form for k in FLAGS})
+            data["deposit"] = request.form["deposit"] or None
+            data["move_in"] = request.form["move_in"] or None
+            data["furnished"] = request.form["furnished"]
+            data["metro"] = request.form["metro"]
+            data["commute_area"] = request.form["commute_area"]
+            data["max_commute"] = int(request.form["max_commute"])
+            table.upsert(data).execute()
+            for name in ("me", "room"):
+                file = request.files.get(f"{name}_photo")
+                if file and file.filename:
+                    upload_photo(file, name)
+            extra = {k: request.form[k] for k in PRIVATE}
+            db().table("private_details").upsert({"id": session["user_id"], **extra}).execute()
+            msg = "Saved!"
+        rows = db().table("profiles").select("*").eq("id", session["user_id"]).execute().data
+        extra = db().table("private_details").select("*").eq("id", session["user_id"]).execute().data
+        if rows and extra:
+            rows[0].update(extra[0])
+    except Exception as e:
+        if "JWT expired" in str(e):
+            session.clear()
+            return redirect("/")
+        return render_template_string(STYLE, msg=str(e))
+    return render_template_string(PROFILE, msg=msg, p=rows[0] if rows else {}, questions=QUESTIONS, cities=CITIES, areas=AREAS, private=PRIVATE, flags=FLAGS)
+
+
+MATCHES = STYLE + TABS + """
+{% for m in matches %}
+<div style="background:white;border:2px solid #1d2150;border-radius:16px;padding:14px;margin:14px 0">
+<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">{{ m.name }}</h3>
+<span style="background:#ffc44d;border-radius:8px;padding:8px;font-weight:bold">{{ m.score }}%</span></div>
+{% if m.near %}<small>{{ m.near }}</small>{% endif %}
+{% if m.commute %}<small> · about {{ m.commute }} min commute (rough)</small>{% endif %}
+{% for url in m.photos %}<img src="{{ url }}" alt="Photo" style="width:100%;border-radius:10px;margin-top:8px">{% endfor %}
+<p>{% if m.deposit is not none %}Deposit ₹{{ m.deposit }}. {% endif %}{% if m.furnished and m.furnished != 'Furnishing: any' %}{{ m.furnished }}. {% endif %}{% if m.move_in %}Move in {{ m.move_in }}. {% endif %}{% if m.metro %}Metro: {{ m.metro }}{% endif %}</p>
+<p>{{ m.area }}, {{ m.city }}, ₹{{ m.budget }} a month<br>You both: {{ m.same|join(', ') or 'nothing in common yet' }}</p>
+{% if m.id in mutual %}<p><b>It's a match!</b> <a href="/chat/{{ m.id }}">Chat</a></p>
+{% elif m.id in liked %}<p>Interest saved.</p>
+{% else %}<form method="post" action="/interested"><input type="hidden" name="to_id" value="{{ m.id }}"><button>Interested</button></form>{% endif %}
+<details><summary>Block or report</summary><form method="post" action="/block"><input type="hidden" name="to_id" value="{{ m.id }}">
+<input name="reason" maxlength="500" placeholder="Reason, if reporting (optional)">
+<button name="action" value="block">Block</button>
+<button name="action" value="report">Report and block</button></form></details>
+</div>
+{% else %}<p>No matches yet.</p>{% endfor %}"""
+
+
+@app.route("/matches")
+def matches():
+    if "token" not in session:
+        return redirect("/")
+    try:
+        client = db()
+        rows = client.table("profiles").select("*").execute().data
+        mine = client.table("likes").select("to_id").eq("from_id", session["user_id"]).execute().data
+        liked = [r["to_id"] for r in mine]
+        mutual = client.rpc("mutual_matches", {}).execute().data
+        allowed = client.rpc("compatible_ids", {}).execute().data
+    except Exception as e:
+        return render_template_string(STYLE, msg=str(e))
+    me = next((r for r in rows if r["id"] == session["user_id"]), None)
+    if me is None:
+        return redirect("/profile")
+
+    found = []
+    for other in rows:
+        if other["looking_for"] == me["looking_for"]:
+            continue  # room seekers only see room holders, and vice versa
+        if other["city"] != me["city"]:
+            continue  # only people in the same city
+        if other["id"] not in allowed:
+            continue  # doesn't fit one person's preferences
+        seeker, holder = (me, other) if me["looking_for"] == "room" else (other, me)
+        if holder["budget"] > seeker["budget"]:
+            continue  # rent share is more than the seeker can pay
+        near = ""
+        km = distance_km(me["area"], other["area"]) if me["city"] == "Delhi" else None
+        if me["city"] == "Delhi" and me["radius"]:
+            if km is None or km > me["radius"]:
+                continue
+        if km is not None:
+            near = next((f"Within {r} km" for r in (2, 5, 10) if km <= r), "Over 10 km away")
+        if (me["no_smokers"] and other["smokes"]) or (other["no_smokers"] and me["smokes"]):
+            continue
+        if (me["no_pets"] and other["pets"]) or (other["no_pets"] and me["pets"]):
+            continue
+        commute = None
+        if me["city"] == "Delhi" and me["looking_for"] == "room":
+            trip = distance_km(me.get("commute_area") or "", other["area"])
+            if trip is not None:
+                commute = round(trip * 4 + 10)  # rough estimate, not live traffic
+            if me["max_commute"] and (commute is None or commute > me["max_commute"]):
+                continue
+        score, same = 0, []
+        for key, (_, answers, weight) in QUESTIONS.items():
+            if other[key] == me[key]:
+                score += weight
+                same.append(answers[me[key]])
+        found.append({**other, "score": score, "same": same, "near": near, "commute": commute})
+
+    found.sort(key=lambda m: m["score"], reverse=True)
+    for m in found:
+        m["photos"] = [u for u in (photo_url(m["id"], "me"), photo_url(m["id"], "room")) if u]
+    return render_template_string(MATCHES, msg="", matches=found, liked=liked, mutual=mutual)
+
+
+@app.post("/interested")
+def interested():
+    if "token" not in session:
+        return redirect("/")
+    like = {"from_id": session["user_id"], "to_id": request.form["to_id"]}
+    try:
+        db().table("likes").upsert(like, ignore_duplicates=True).execute()
+    except Exception as e:
+        return render_template_string(STYLE, msg=str(e))
+    return redirect("/matches")
+
+
+CHAT = STYLE + TABS + """
+<h3>Chat with {{ name }}</h3>
+{% for m in messages %}<p><b>{{ 'You' if m.from_id == me else name }}:</b> {{ m.body }}</p>
+{% else %}<p>Say hi!</p>{% endfor %}
+<form method="post">
+<input name="body" placeholder="Message" maxlength="500" autocomplete="off" required>
+<button>Send</button>
+</form>
+<p><a href="">Check for new messages</a></p>"""
+
+
+@app.route("/chat/<uuid:other>", methods=["GET", "POST"])
+def chat(other):
+    if "token" not in session:
+        return redirect("/")
+    other, me = str(other), session["user_id"]
+    try:
+        client = db()
+        if other not in client.rpc("mutual_matches", {}).execute().data:
+            return redirect("/matches")
+        if request.method == "POST":
+            message = {"from_id": me, "to_id": other, "body": request.form["body"]}
+            client.table("messages").insert(message).execute()
+            return redirect(request.path)
+        person = client.table("profiles").select("name").eq("id", other).execute().data
+        messages = (client.table("messages").select("*")
+                    .or_(f"from_id.eq.{other},to_id.eq.{other}")
+                    .order("id").execute().data)
+    except Exception as e:
+        return render_template_string(STYLE, msg=str(e))
+    return render_template_string(CHAT, msg="", name=person[0]["name"], me=me, messages=messages)
+
+
+@app.post("/block")
+def block():
+    if "token" not in session:
+        return redirect("/")
+    me, other = session["user_id"], request.form["to_id"]
+    try:
+        client = db()
+        if request.form["action"] == "report":
+            report = {"from_id": me, "reported_id": other, "reason": request.form["reason"]}
+            client.table("reports").insert(report, returning="minimal").execute()
+        client.table("blocks").upsert({"from_id": me, "to_id": other}, ignore_duplicates=True).execute()
+    except Exception as e:
+        return render_template_string(STYLE, msg=str(e))
+    return redirect("/matches")
+
+
+@app.post("/delete")
+def delete_account():
+    if "token" not in session:
+        return redirect("/")
+    try:
+        mine = [f"{session['user_id']}/{n}.jpg" for n in ("me", "room")]
+        storage("DELETE", "photos", json={"prefixes": mine}).raise_for_status()
+        db().rpc("delete_my_account", {}).execute()
+    except Exception as e:
+        return render_template_string(STYLE, msg=str(e))
+    session.clear()
+    return redirect("/")
+
+
+COMMUNITY = STYLE + TABS + """
+<h3>Community near {{ area }}</h3>
+<p>{{ count }} other(s) within 2 km have joined.</p>
+{% if joined %}
+{% for idea in ideas %}<form method="post"><p>💡 {{ idea[0] }}</p><input type="hidden" name="body" value="{{ idea[1] }}"><button>Post this plan</button></form>{% endfor %}
+<form method="post"><input name="body" maxlength="500" placeholder="Suggest a plan" autocomplete="off" required><button>Post</button></form>
+{% for p in posts %}<p><b>{{ p.name }}:</b> {{ p.body }}</p>
+{% if p.from_id != me %}<form method="post" action="/block"><input type="hidden" name="to_id" value="{{ p.from_id }}"><input type="hidden" name="reason" value="Community post {{ p.id }}">
+<details><summary>Report</summary><button name="action" value="report">Report and block</button></details></form>{% endif %}
+{% else %}<p>No plans yet. Start one!</p>{% endfor %}
+<form method="post"><button name="leave" value="1">Leave community</button></form>
+{% else %}
+<p>Join to see posts. Members can see your first name on anything you post.</p>
+<form method="post"><button name="join" value="1">Join</button></form>
+{% endif %}"""
+
+
+@app.route("/community", methods=["GET", "POST"])
+def community():
+    if "token" not in session:
+        return redirect("/")
+    me = session["user_id"]
+    try:
+        client = db()
+        rows = client.table("profiles").select("*").execute().data
+        mine = next((r for r in rows if r["id"] == me), None)
+        if mine is None:
+            return redirect("/profile")
+        if request.method == "POST":
+            if "join" in request.form or "leave" in request.form:
+                client.table("profiles").update({"community": "join" in request.form}).eq("id", me).execute()
+            else:
+                client.table("posts").insert({"from_id": me, "body": request.form["body"]}).execute()
+            return redirect("/community")
+
+        def nearby(other):
+            if other["city"] != mine["city"]:
+                return False
+            if other["area"].strip().lower() == mine["area"].strip().lower():
+                return True
+            km = distance_km(mine["area"], other["area"])
+            return mine["city"] == "Delhi" and km is not None and km <= 2
+
+        members = {r["id"]: r["name"] for r in rows if r["community"] and nearby(r)}
+        posts = client.table("posts").select("*").order("id", desc=True).limit(200).execute().data
+        posts = [{**p, "name": members[p["from_id"]]} for p in posts if p["from_id"] in members]
+        plans = ["a movie outing", "a morning walk", "a jam session", "a cafe reading hour"]
+        ideas = []
+        for number, hobby in enumerate(QUESTIONS["hobby"][1]):
+            fans = sum(1 for r in rows if r["id"] in members and r["hobby"] == number)
+            if fans >= 2:
+                plan = plans[number]
+                ideas.append((f"{fans} members like {hobby.lower()}. How about {plan}?",
+                              f"Anyone up for {plan} this weekend?"))
+    except Exception as e:
+        return render_template_string(STYLE, msg=str(e))
+    return render_template_string(COMMUNITY, ideas=ideas, msg="", area=mine["area"], me=me, posts=posts,
+                                  joined=mine["community"], count=len([i for i in members if i != me]))
+
+
+AGREEMENT = {"rent_split": "Rent and deposit split", "chores": "Chores",
+             "guests": "Guests", "notice": "Notice before moving out"}
+
+FLAT = STYLE + TABS + """
+{% if not flat %}
+<p>Team up with up to 2 others. One person creates a team and shares the code.</p>
+<form method="post"><button name="do" value="create">Create a team</button></form>
+<form method="post"><input name="code" placeholder="Invite code" required><button name="do" value="join">Join a team</button></form>
+{% else %}
+<p><b>Team:</b> {{ names.values()|join(', ') }}<br>Invite code: {{ flat.code }}</p>
+<h3>Flat agreement</h3>
+<form method="post">{% for key, label in agreement.items() %}<label>{{ label }}<input name="{{ key }}" value="{{ flat[key] or '' }}" maxlength="300"></label>{% endfor %}
+<button name="do" value="agreement">Save agreement</button></form>
+<h3>Expenses</h3>
+<form method="post"><input name="what" placeholder="What for?" maxlength="100" required>
+<input name="amount" type="number" min="1" step="0.01" placeholder="Amount you paid (₹)" required>
+<button name="do" value="expense">Add</button></form>
+{% for e in expenses %}<p>{{ names[e.paid_by] }} paid ₹{{ e.amount }} for {{ e.what }}</p>{% endfor %}
+<h3>Balances (split equally)</h3>
+{% for id, b in balances.items() %}<p>{{ names[id] }} {{ 'gets back' if b >= 0 else 'owes' }} ₹{{ '%.2f' % b|abs }}</p>{% endfor %}
+<form method="post"><button name="do" value="leave">Leave team</button></form>
+{% endif %}"""
+
+
+@app.route("/flat", methods=["GET", "POST"])
+def flat():
+    if "token" not in session:
+        return redirect("/")
+    me = session["user_id"]
+    try:
+        client = db()
+        if request.method == "POST":
+            do = request.form["do"]
+            mine = client.table("flats").select("id").execute().data
+            if do == "create":
+                client.rpc("create_flat", {}).execute()
+            elif do == "join":
+                client.rpc("join_flat", {"invite": request.form["code"].strip()}).execute()
+            elif do == "leave":
+                client.table("flat_members").delete().eq("user_id", me).execute()
+            elif do == "agreement":
+                terms = {k: request.form[k] for k in AGREEMENT}
+                client.table("flats").update(terms).eq("id", mine[0]["id"]).execute()
+            elif do == "expense":
+                item = {"flat_id": mine[0]["id"], "paid_by": me,
+                        "what": request.form["what"], "amount": float(request.form["amount"])}
+                client.table("expenses").insert(item).execute()
+            return redirect("/flat")
+
+        flats = client.table("flats").select("*").execute().data
+        names, expenses, balances = {}, [], {}
+        if flats:
+            ids = [r["user_id"] for r in client.table("flat_members").select("user_id").execute().data]
+            people = client.table("profiles").select("id,name").in_("id", ids).execute().data
+            known = {p["id"]: p["name"] for p in people}
+            names = {i: known.get(i, "Flatmate") for i in ids}
+            rows = client.table("expenses").select("*").order("id", desc=True).execute().data
+            expenses = [e for e in rows if e["paid_by"] in names]
+            share = sum(e["amount"] for e in expenses) / len(ids)
+            balances = {i: sum(e["amount"] for e in expenses if e["paid_by"] == i) - share for i in ids}
+    except Exception as e:
+        return render_template_string(STYLE + TABS, msg=str(e))
+    return render_template_string(FLAT, msg="", flat=flats[0] if flats else None, names=names,
+                                  expenses=expenses, balances=balances, agreement=AGREEMENT)
+
+
+EVENTS = STYLE + TABS + """
+<h3>Events near {{ area }}</h3>
+{% for e in events %}<p><b>{{ e.title }}</b><br>{{ e.day }} at {{ e.venue }}, {{ e.area }}<br>{{ counts.get(e.id|string, 0) }} going</p>
+<form method="post"><input type="hidden" name="event_id" value="{{ e.id }}"><button name="do" value="going">Going</button></form>
+{% if e.from_id != me %}<details><summary>Report</summary><form method="post" action="/block"><input type="hidden" name="to_id" value="{{ e.from_id }}"><input type="hidden" name="reason" value="Event {{ e.id }}"><button name="action" value="report">Report and block host</button></form></details>{% endif %}
+{% else %}<p>No upcoming events nearby.</p>{% endfor %}
+<h3>Add an event</h3>
+<p>Use public places only.</p>
+<form method="post">
+<input name="title" placeholder="Event name" maxlength="100" required>
+<input name="venue" placeholder="Public venue" maxlength="100" required>
+<input name="area" list="areas" placeholder="Area" maxlength="60" required>
+<datalist id="areas">{% for a in areas %}<option value="{{ a }}">{% endfor %}</datalist>
+<input name="day" type="date" min="{{ today }}" required>
+<button name="do" value="add">Add event</button></form>"""
+
+
+@app.route("/events", methods=["GET", "POST"])
+def events():
+    if "token" not in session:
+        return redirect("/")
+    me = session["user_id"]
+    try:
+        client = db()
+        rows = client.table("profiles").select("*").eq("id", me).execute().data
+        if not rows:
+            return redirect("/profile")
+        mine = rows[0]
+        if request.method == "POST":
+            if request.form["do"] == "add":
+                event = {k: request.form[k] for k in ("title", "venue", "area", "day")}
+                event.update({"from_id": me, "city": mine["city"]})
+                client.table("events").insert(event).execute()
+            else:
+                going = {"event_id": int(request.form["event_id"]), "user_id": me}
+                client.table("event_going").upsert(going, ignore_duplicates=True).execute()
+            return redirect("/events")
+
+        def nearby(e):
+            if not mine["radius"] or e["area"].strip().lower() == mine["area"].strip().lower():
+                return True
+            km = distance_km(mine["area"], e["area"])
+            return km is not None and km <= mine["radius"]
+
+        upcoming = (client.table("events").select("*").eq("city", mine["city"])
+                    .gte("day", date.today().isoformat()).order("day").execute().data)
+        counts = {str(r["event_id"]): r["total"] for r in client.rpc("event_counts", {}).execute().data}
+    except Exception as e:
+        return render_template_string(STYLE + TABS, msg=str(e))
+    return render_template_string(EVENTS, msg="", area=mine["area"], me=me, counts=counts, areas=AREAS,
+                                  today=date.today().isoformat(), events=[e for e in upcoming if nearby(e)])
+
+
+PRIVACY = STYLE + """
+<h3>Privacy policy</h3>
+<p>Casa is for people aged 18 or older.</p>
+<p><b>What we collect:</b> email, profile answers, area, budget, photos, optional home state and religion with your preferences, likes, messages, posts, events, team expenses, blocks and reports.</p>
+<p><b>Why:</b> to match flatmates, run the features you use and keep users safe.</p>
+<p><b>Who sees it:</b> logged-in users can see profiles and photos. Home state and religion are used for matching and not shown. The app owner can access stored data. We use Supabase to store data and Render to host the site.</p>
+<p><b>Deleting:</b> use Delete account on your profile. Some records, such as reports and team details, may remain.</p>
+<p><b>Contact:</b> {{ contact }}</p>"""
+
+
+@app.route("/privacy")
+def privacy():
+    return render_template_string(PRIVACY, msg="", contact=os.environ.get("CONTACT_EMAIL", "not set yet"))
+
+
+@app.post("/logout")
+def logout():
+    session.clear()
+    return redirect("/")
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
