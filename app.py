@@ -152,14 +152,29 @@ LOGIN = STYLE + """
 <circle cx="266" cy="100" r="13" fill="#2bb3a3"/><rect x="252" y="115" width="28" height="30" rx="13" fill="#2bb3a3"/>
 </svg>
 <h3 style="text-align:center">Find a flatmate you can actually live with</h3>
+<p id="confirmed" class="card" style="display:none;text-align:center"><b>✅ Email confirmed! Log in to set up your profile.</b></p>
+<script>
+// The email link brings people back with extra text in the address
+if (location.hash.includes("type=signup") || location.search.includes("code=")) {
+  document.getElementById("confirmed").style.display = "block";
+}
+</script>
 <form method="post" class="card">
 <label>Email<input name="email" type="email" placeholder="you@example.com" autocomplete="email" required></label>
 <label>Password<input name="password" type="password" placeholder="8+ characters" minlength="8" required></label>
 <button name="action" value="login">Log in</button>
-<p style="text-align:center;margin:18px 0 4px"><b>New to Casa?</b></p>
-<label style="font-weight:400;font-size:.9rem"><input type="checkbox" name="adult">I am 18 or older and accept the <a href="/privacy">privacy policy</a></label>
-<button name="action" value="signup" class="outline">Create account</button>
-</form>"""
+</form>
+<p style="text-align:center">New to Casa? <a href="/signup">Create account</a></p>"""
+
+SIGNUP = STYLE + """
+<h3 style="text-align:center">Create your account</h3>
+<form method="post" class="card">
+<label>Email<input name="email" type="email" placeholder="you@example.com" autocomplete="email" required></label>
+<label>Password<input name="password" type="password" placeholder="8+ characters" minlength="8" autocomplete="new-password" required></label>
+<label style="font-weight:400;font-size:.9rem"><input type="checkbox" name="adult" required>I am 18 or older and accept the <a href="/privacy">privacy policy</a></label>
+<button name="action" value="signup">Create account</button>
+</form>
+<p style="text-align:center">Already have an account? <a href="/">Log in</a></p>"""
 
 TABS = '<nav><a href="/profile">🏠 Profile</a><a href="/matches">✨ Vibe Match</a><a href="/community">👥 Community</a><a href="/flat">🔑 My flat</a><a href="/events">🎉 Events</a></nav>'
 
@@ -209,6 +224,7 @@ PROFILE = STYLE + TABS + """
 
 
 @app.route("/", methods=["GET", "POST"])
+@app.route("/signup", methods=["GET", "POST"])
 def login():
     msg = ""
     if request.method == "POST":
@@ -222,7 +238,8 @@ def login():
                     session["token"] = result.session.access_token
                     session["user_id"] = result.user.id
                     return redirect("/profile")
-                msg = "Check your email and click the link, then log in."
+                session["pending_email"] = creds["email"]
+                return redirect("/verify")
             else:
                 result = db().auth.sign_in_with_password(creds)
                 session["token"] = result.session.access_token
@@ -230,7 +247,44 @@ def login():
                 return redirect("/profile")
         except Exception as e:
             msg = str(e)
-    return render_template_string(LOGIN, msg=msg)
+            if "Email not confirmed" in msg:
+                session["pending_email"] = creds["email"]
+                return redirect("/verify")
+    page = SIGNUP if request.path == "/signup" else LOGIN
+    return render_template_string(page, msg=msg)
+
+
+VERIFY = STYLE + """
+<form method="post" class="card">
+<p>Enter the code we emailed to <b>{{ email }}</b>. Check spam too.</p>
+<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code" required>
+<button>Verify</button>
+</form>
+<form method="post" class="card"><button name="resend" value="1">Send a new code</button></form>
+<p><a href="/">Back to log in</a></p>"""
+
+
+@app.route("/verify", methods=["GET", "POST"])
+def verify():
+    email = session.get("pending_email")
+    if not email:
+        return redirect("/")
+    msg = ""
+    if request.method == "POST":
+        try:
+            if "resend" in request.form:
+                db().auth.resend({"type": "signup", "email": email})
+                msg = "New code sent."
+            else:
+                code = request.form["code"].strip()
+                result = db().auth.verify_otp({"email": email, "token": code, "type": "email"})
+                session.pop("pending_email")
+                session["token"] = result.session.access_token
+                session["user_id"] = result.user.id
+                return redirect("/profile")
+        except Exception as e:
+            msg = str(e)
+    return render_template_string(VERIFY, msg=msg, email=email)
 
 
 @app.route("/profile", methods=["GET", "POST"])
@@ -267,6 +321,8 @@ def profile():
             session.clear()
             return redirect("/")
         return render_template_string(STYLE, msg=str(e))
+    if not rows and not msg:
+        msg = "🎉 Welcome to Casa! Fill in your profile to see your vibe matches."
     return render_template_string(PROFILE, msg=msg, p=rows[0] if rows else {}, questions=QUESTIONS, cities=CITIES, areas=AREAS, private=PRIVATE, flags=FLAGS)
 
 
