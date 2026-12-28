@@ -112,6 +112,8 @@ DAILY = [("Ideal Sunday?", "Sleep in", "Go out"), ("Dinner plan?", "Cook at home
          ("Weekend evening?", "Movie night", "Night walk"), ("Dirty dishes?", "Wash now", "Wash later"),
          ("Better flat perk?", "Balcony", "Big kitchen")]
 
+CONTACT = "casabusiness99@gmail.com"
+
 
 def db():
     # A fresh client each time, so users never share a login
@@ -126,49 +128,58 @@ STYLE = """<!doctype html><meta charset="utf-8">
 <title>Casa</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<meta name="theme-color" content="#b4236b">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<script>
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+document.addEventListener("submit", () => document.documentElement.classList.add("loading"));
+addEventListener("pageshow", () => document.documentElement.classList.remove("loading"));
+</script>
+<meta name="theme-color" content="#6d28ff">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-body{font-family:'Bricolage Grotesque',system-ui,sans-serif;max-width:420px;margin:auto;padding:18px;background:#eef2fb;color:#1d2150;line-height:1.45}
-h1{color:#b4236b;font-size:2.4rem;margin:4px 0 10px}
+body{font-family:'Space Grotesk',system-ui,sans-serif;max-width:420px;margin:auto;padding:18px;background:#f6f3ff;color:#14121f;line-height:1.45}
+h1{color:#6d28ff;font-size:2.4rem;margin:4px 0 10px}
 h3{margin:22px 0 8px}
-a{color:#b4236b;font-weight:700}
+a{color:#6d28ff;font-weight:700}
 nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
-nav a{white-space:nowrap;background:white;padding:8px 14px;border-radius:99px;text-decoration:none;color:#1d2150}
-nav a:hover{background:#ffc44d}
+nav a{white-space:nowrap;background:white;padding:8px 14px;border-radius:99px;text-decoration:none;color:#14121f}
+nav a:hover{background:#c6ff3d}
 form{margin:8px 0}
 label{display:block;margin:10px 0 2px;font-weight:700}
-input,select,button{font:inherit;width:100%;padding:13px;margin:5px 0;border-radius:14px;border:1px solid #c5cbe3;background:white;color:#1d2150}
+input,select,button{font:inherit;width:100%;padding:13px;margin:5px 0;border-radius:14px;border:1px solid #c5cbe3;background:white;color:#14121f}
 input[type=checkbox]{width:auto;margin-right:8px}
-button{background:#b4236b;border:0;color:white;font-weight:700;cursor:pointer}
-input:focus,select:focus,button:focus,a:focus{outline:3px solid #ffc44d}
-form[action="/logout"] button,form[action="/delete"] button,button[value=leave],button[name=leave]{background:white;color:#b4236b;border:2px solid #b4236b}
-.card{background:white;border-radius:22px;padding:18px;margin:14px 0;box-shadow:0 6px 18px #1d215018}
+button{background:#6d28ff;border:0;color:white;font-weight:700;cursor:pointer}
+input:focus,select:focus,button:focus,a:focus{outline:3px solid #c6ff3d}
+form[action="/logout"] button,form[action="/delete"] button,button[value=leave],button[name=leave]{background:white;color:#6d28ff;border:2px solid #6d28ff}
+.card{background:white;border-radius:22px;padding:18px;margin:14px 0;box-shadow:0 6px 18px #14121f18}
 summary{cursor:pointer;color:#5a5f85}
 img{display:block;max-width:100%}
-body{background:linear-gradient(160deg,#ffe9f3,#eef2fb 45%,#fff3d6);background-attachment:fixed;min-height:100vh}
-h1{background:linear-gradient(90deg,#b4236b,#ff7a59);-webkit-background-clip:text;background-clip:text;color:transparent}
-button{background:linear-gradient(90deg,#b4236b,#ff6f61);border-radius:99px;box-shadow:0 6px 14px #b4236b44;transition:transform .15s,box-shadow .15s}
-button:hover{transform:translateY(-2px);box-shadow:0 10px 20px #b4236b55}
+body{background:linear-gradient(160deg,#efe8ff,#f6f3ff 45%,#f3ffd6);background-attachment:fixed;min-height:100vh}
+h1{background:linear-gradient(90deg,#6d28ff,#ff4d8d);-webkit-background-clip:text;background-clip:text;color:transparent}
+button{background:linear-gradient(90deg,#6d28ff,#ff4d8d);border-radius:99px;box-shadow:0 6px 14px #6d28ff44;transition:transform .15s,box-shadow .15s}
+button:hover{transform:translateY(-2px);box-shadow:0 10px 20px #6d28ff55}
 button:active{transform:scale(.97)}
-.card{border-top:6px solid #ff6f61}
+.card{border-top:6px solid #ff4d8d}
 .avatar{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#6c5ce7,#ff6f9c);color:white;display:grid;place-items:center;font-size:1.5rem;font-weight:700}
 .hero{width:100%;margin:4px 0 12px}
+h1{font-size:3.2rem;letter-spacing:-3px}
+h1 span{-webkit-text-fill-color:#9bd400;color:#9bd400}
+#bar{position:fixed;top:0;left:0;height:4px;width:0;background:#c6ff3d;z-index:30}
+.loading #bar{width:90%;transition:width 8s ease-out}
 h1{text-align:center}
-button.outline{background:white;color:#b4236b;border:2px solid #b4236b;box-shadow:none}
+button.outline{background:white;color:#6d28ff;border:2px solid #6d28ff;box-shadow:none}
 </style>
-<h1>Casa</h1><p><b>{{ msg|friendly }}</b></p>
+<div id="bar"></div><h1>casa<span>.</span></h1><p><b>{{ msg|friendly }}</b></p>
 """
 
 LOGIN = STYLE + """
 <svg class="hero" viewBox="0 0 320 150" role="img" aria-label="Two flatmates outside their home">
-<circle cx="260" cy="36" r="22" fill="#ffc44d"/>
-<path d="M70 70L160 18l90 52z" fill="#b4236b"/>
+<circle cx="260" cy="36" r="22" fill="#c6ff3d"/>
+<path d="M70 70L160 18l90 52z" fill="#6d28ff"/>
 <rect x="90" y="68" width="140" height="72" rx="8" fill="#fff"/>
 <rect x="143" y="94" width="34" height="46" rx="17" fill="#6c5ce7"/>
-<rect x="104" y="84" width="26" height="24" rx="6" fill="#ffc44d"/><rect x="190" y="84" width="26" height="24" rx="6" fill="#ffc44d"/>
-<circle cx="56" cy="100" r="13" fill="#ff6f61"/><rect x="42" y="115" width="28" height="30" rx="13" fill="#ff6f61"/>
+<rect x="104" y="84" width="26" height="24" rx="6" fill="#c6ff3d"/><rect x="190" y="84" width="26" height="24" rx="6" fill="#c6ff3d"/>
+<circle cx="56" cy="100" r="13" fill="#ff4d8d"/><rect x="42" y="115" width="28" height="30" rx="13" fill="#ff4d8d"/>
 <circle cx="266" cy="100" r="13" fill="#2bb3a3"/><rect x="252" y="115" width="28" height="30" rx="13" fill="#2bb3a3"/>
 </svg>
 <h3 style="text-align:center">Find a flatmate you can actually live with</h3>
@@ -186,6 +197,7 @@ if (location.hash.includes("type=signup") || location.search.includes("code=")) 
 <button name="action" value="login">Log in</button>
 </form>
 <p style="text-align:center"><a href="/forgot">Forgot password?</a></p>
+<p style="text-align:center"><a href="mailto:casabusiness99@gmail.com">Contact us</a></p>
 <p style="text-align:center">New to Casa? <a href="/signup">Create account</a></p>"""
 
 SIGNUP = STYLE + """
@@ -201,20 +213,20 @@ SIGNUP = STYLE + """
 TABS = """<nav><a href="/matches"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>Find</a><a href="/community"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c1-8 13-8 14 0M16 5a3 3 0 010 6M18 14c3 1 4 3 4 6"/></svg>My Tribe</a><a href="/events"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Plans</a><a href="/flat"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v11h14V10M10 21v-6h4v6"/></svg>My flat</a><a href="/profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0"/></svg>Profile</a></nav>
 <style>
 body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:9;justify-content:space-around;gap:0;background:white;padding:8px 4px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #1d215022}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:9;justify-content:space-around;gap:0;background:white;padding:8px 4px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #14121f22}
 nav a,nav a:hover{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;padding:4px 0;font-size:.7rem;color:#5a5f85}
-nav a.on{color:#b4236b}
+nav a.on{color:#6d28ff}
 nav svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-nav a.on svg{fill:#ffd6e8}
+nav a.on svg{fill:#e4d9ff}
 .room{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;background:#ffffffaa;border-radius:22px;padding:12px}
 .msg{align-self:flex-start;max-width:82%;background:white;border-radius:18px 18px 18px 4px;padding:8px 14px;overflow-wrap:anywhere}
-.msg.mine{align-self:flex-end;background:#b4236b;color:white;border-radius:18px 18px 4px 18px}
+.msg.mine{align-self:flex-end;background:#6d28ff;color:white;border-radius:18px 18px 4px 18px}
 .msg small{display:block;opacity:.7;font-weight:700}
 nav a{position:relative}
 nav a.dot::after{content:"";position:absolute;top:2px;right:28%;width:10px;height:10px;border-radius:50%;background:#e5133a}
 .card{animation:rise .35s ease both}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
-progress{width:100%;height:12px;accent-color:#b4236b}
+progress{width:100%;height:12px;accent-color:#6d28ff}
 .confetti{position:fixed;top:-12px;width:9px;height:14px;z-index:20;pointer-events:none;animation:fall 2.5s linear both}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
 nav a:active svg{transform:scale(1.3)}
@@ -254,7 +266,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const bit = document.createElement("i");
     bit.className = "confetti";
     bit.style.left = Math.random() * 100 + "vw";
-    bit.style.background = ["#b4236b", "#ffc44d", "#6c5ce7", "#2bb3a3"][i % 4];
+    bit.style.background = ["#6d28ff", "#c6ff3d", "#6c5ce7", "#2bb3a3"][i % 4];
     bit.style.animationDelay = Math.random() * 0.8 + "s";
     document.body.appendChild(bit);
     setTimeout(() => bit.remove(), 3500);
@@ -287,6 +299,10 @@ PROFILE = STYLE + TABS + """
 {% for answer in q[1] %}<option value="{{ loop.index0 }}" {% if p.get(key) == loop.index0 %}selected{% endif %}>{{ answer }}</option>{% endfor %}
 </select></label>
 {% endfor %}
+<div class="card"><h3 style="margin-top:0">📸 Photos</h3>
+<label>Your photo<input type="file" name="me_photo" accept="image/*"></label>
+<label>Room photo<input type="file" name="room_photo" accept="image/*"></label>
+<small>Pick a photo, then tap Save profile.</small></div>
 <details><summary>Add more details (optional)</summary>
 <input name="bio" maxlength="200" placeholder="About me, in one line" value="{{ p.get('bio') or '' }}">
 <label>Show people within<select name="radius">
@@ -298,8 +314,6 @@ PROFILE = STYLE + TABS + """
 {% for choice in [f[2]] + f[1] %}<option {% if p.get(key) == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}
 </select></label>
 {% endfor %}
-<label>Your photo<input type="file" name="me_photo" accept="image/*"></label>
-<label>Room photo<input type="file" name="room_photo" accept="image/*"></label>
 <h3>Room details</h3>
 <input name="deposit" type="number" min="0" placeholder="Deposit (₹)" value="{{ p.get('deposit') if p.get('deposit') is not none else '' }}">
 <select name="furnished">{% for c in ['Furnishing: any', 'Furnished', 'Semi-furnished', 'Unfurnished'] %}<option {% if p.get('furnished') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
@@ -312,6 +326,7 @@ PROFILE = STYLE + TABS + """
 <p><a href="https://wa.me/?text={{ ('Find a flatmate on Casa: ' ~ request.host_url)|urlencode }}">📲 Invite friends on WhatsApp</a></p>
 <form method="post" action="/pause"><button class="outline">{{ 'Show my profile again' if p.get('hidden') else 'I found a flatmate: pause my profile' }}</button></form>
 <details><summary>Send feedback or report a bug</summary><form method="post" action="/feedback"><input name="body" maxlength="500" placeholder="What should be better?" required><button>Send</button></form></details>
+<p><a href="mailto:casabusiness99@gmail.com">✉️ Contact us</a></p>
 <form method="post" action="/logout"><button>Log out</button></form>
 <form method="post" action="/delete">
 <label><input type="checkbox" required style="width:auto"> Delete my account permanently</label>
@@ -428,10 +443,10 @@ MATCHES = STYLE + TABS + """
 {% for m in matches %}
 <div class="card">
 <div style="display:flex;gap:12px;align-items:center"><span class="avatar">{{ m.name[:1]|upper }}</span><h3 style="margin:0;flex:1">{{ m.name }}</h3>
-<span style="background:#ffc44d;border-radius:99px;padding:8px 12px;font-weight:bold">⚡ {{ m.score }}%</span></div>
+<span style="background:#c6ff3d;border-radius:99px;padding:8px 12px;font-weight:bold">⚡ {{ m.score }}%</span></div>
 {% if m.near %}<small>{{ m.near }}</small>{% endif %}
 
-{% for url in m.photos %}<img src="{{ url }}" alt="Photo" style="width:100%;border-radius:10px;margin-top:8px">{% endfor %}
+{% for url in m.photos %}<img src="{{ url }}" alt="Photo" loading="lazy" style="width:100%;border-radius:10px;margin-top:8px">{% endfor %}
 {% if m.college %}<p><b>🎓 College email</b></p>{% endif %}
 {% if m.bio %}<p>“{{ m.bio }}”</p>{% endif %}
 <details><summary>Why this match?</summary>{% for q, yours, theirs in m.compare %}<p><b>{{ q }}</b> {{ '✅' if yours == theirs else '⚠️' }}<br>You: {{ yours }} · {{ m.name }}: {{ theirs }}</p>{% endfor %}</details>
@@ -731,6 +746,7 @@ EVENTS = STYLE + TABS + """
 <form method="post"><input type="hidden" name="event_id" value="{{ e.id }}"><button name="do" value="going">{{ 'Cancel my spot' if e.id in joined else "I'm in" }}</button></form>
 {% if e.from_id != me %}<details><summary>Report</summary><form method="post" action="/block"><input type="hidden" name="to_id" value="{{ e.from_id }}"><input type="hidden" name="reason" value="Event {{ e.id }}"><button name="action" value="report">Report and block host</button></form></details>{% endif %}
 {% else %}<p>No plans nearby yet. Start one below!</p>{% endfor %}
+<div class="card"><b>Going out?</b> Find tickets on <a href="https://www.district.in/" target="_blank" rel="noopener">District</a> or <a href="https://in.bookmyshow.com/" target="_blank" rel="noopener">BookMyShow</a>, then post a plan.</div>
 <h3>Start a plan</h3>
 <p>Use public places only.</p>
 <form method="post">
@@ -800,29 +816,26 @@ PRIVACY = STYLE + """
 
 @app.route("/privacy")
 def privacy():
-    return render_template_string(PRIVACY, msg="", contact=os.environ.get("CONTACT_EMAIL", "not set yet"))
+    return render_template_string(PRIVACY, msg="", contact=CONTACT)
 
 
 @app.route("/manifest.json")
 def manifest():
     icons = [{"src": f"/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"} for n in (192, 512)]
     return {"name": "Casa", "short_name": "Casa", "start_url": "/", "display": "standalone",
-            "background_color": "#eef2fb", "theme_color": "#b4236b", "icons": icons}
+            "background_color": "#f6f3ff", "theme_color": "#6d28ff", "icons": icons}
 
 
 @app.route("/icon-<any('192', '512'):size>.png")
 def icon(size):
-    ramp = Image.linear_gradient("L").resize((720, 720)).rotate(45).crop((104, 104, 616, 616))
-    image = Image.composite(Image.new("RGB", (512, 512), "#ff7a59"), Image.new("RGB", (512, 512), "#8e2a8b"), ramp)
+    image = Image.new("RGB", (512, 512), "#6d28ff")
     draw = ImageDraw.Draw(image)
-    roof = [(120, 250), (256, 132), (392, 250)]
-    draw.line(roof, fill="white", width=42, joint="curve")
-    for x, y in (roof[0], roof[-1]):
-        draw.ellipse([x - 21, y - 21, x + 21, y + 21], fill="white")
-    draw.rounded_rectangle([150, 250, 362, 390], radius=30, fill="white")
-    for x, color in ((208, "#b4236b"), (304, "#ffb020")):  # two flatmates
-        draw.ellipse([x - 24, 272, x + 24, 320], fill=color)
-        draw.rounded_rectangle([x - 34, 326, x + 34, 390], radius=28, fill=color)
+    house = [(256, 104), (404, 226), (404, 396), (108, 396), (108, 226), (256, 104)]
+    draw.polygon(house, fill="#c6ff3d")
+    draw.line(house + [house[1]], fill="#c6ff3d", width=44, joint="curve")
+    for x in (200, 312):  # eyes
+        draw.rounded_rectangle([x - 18, 236, x + 18, 296], radius=18, fill="#14121f")
+    draw.arc([190, 262, 322, 370], start=25, end=155, fill="#14121f", width=22)  # smile
     out = io.BytesIO()
     image.resize((int(size), int(size))).save(out, "PNG")
     return out.getvalue(), {"Content-Type": "image/png"}
@@ -944,6 +957,11 @@ def feedback():
     except Exception as e:
         return render_template_string(STYLE + TABS, msg=str(e))
     return render_template_string(STYLE + TABS, msg="Thank you! Your feedback was sent.")
+
+
+@app.route("/sw.js")
+def service_worker():
+    return "self.addEventListener('fetch', () => {});", {"Content-Type": "text/javascript"}
 
 
 @app.post("/logout")
