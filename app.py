@@ -107,15 +107,49 @@ def db():
 STYLE = """<!doctype html><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Casa</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
 <style>
-body{font-family:system-ui;max-width:360px;margin:auto;padding:20px;background:#eef2fb;color:#1d2150}
-input,select,button{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #1d2150;font-size:16px}
-button{background:#b4236b;color:white;border:0}
+*{box-sizing:border-box}
+body{font-family:'Bricolage Grotesque',system-ui,sans-serif;max-width:420px;margin:auto;padding:18px;background:#eef2fb;color:#1d2150;line-height:1.45}
+h1{color:#b4236b;font-size:2.4rem;margin:4px 0 10px}
+h3{margin:22px 0 8px}
+a{color:#b4236b;font-weight:700}
+nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+nav a{white-space:nowrap;background:white;padding:8px 14px;border-radius:99px;text-decoration:none;color:#1d2150}
+nav a:hover{background:#ffc44d}
+form{margin:8px 0}
+label{display:block;margin:10px 0 2px;font-weight:700}
+input,select,button{font:inherit;width:100%;padding:13px;margin:5px 0;border-radius:14px;border:1px solid #c5cbe3;background:white;color:#1d2150}
+input[type=checkbox]{width:auto;margin-right:8px}
+button{background:#b4236b;border:0;color:white;font-weight:700;cursor:pointer}
+input:focus,select:focus,button:focus,a:focus{outline:3px solid #ffc44d}
+form[action="/logout"] button,form[action="/delete"] button,button[value=leave],button[name=leave]{background:white;color:#b4236b;border:2px solid #b4236b}
+.card{background:white;border-radius:22px;padding:18px;margin:14px 0;box-shadow:0 6px 18px #1d215018}
+summary{cursor:pointer;color:#5a5f85}
+img{display:block;max-width:100%}
+body{background:linear-gradient(160deg,#ffe9f3,#eef2fb 45%,#fff3d6);background-attachment:fixed;min-height:100vh}
+h1{background:linear-gradient(90deg,#b4236b,#ff7a59);-webkit-background-clip:text;background-clip:text;color:transparent}
+button{background:linear-gradient(90deg,#b4236b,#ff6f61);border-radius:99px;box-shadow:0 6px 14px #b4236b44;transition:transform .15s,box-shadow .15s}
+button:hover{transform:translateY(-2px);box-shadow:0 10px 20px #b4236b55}
+button:active{transform:scale(.97)}
+.card{border-top:6px solid #ff6f61}
+.avatar{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#6c5ce7,#ff6f9c);color:white;display:grid;place-items:center;font-size:1.5rem;font-weight:700}
+.hero{width:100%;margin:4px 0 12px}
 </style>
 <h1>Casa</h1><p><b>{{ msg }}</b></p>
 """
 
 LOGIN = STYLE + """
+<svg class="hero" viewBox="0 0 320 150" role="img" aria-label="Two flatmates outside their home">
+<circle cx="260" cy="36" r="22" fill="#ffc44d"/>
+<path d="M70 70L160 18l90 52z" fill="#b4236b"/>
+<rect x="90" y="68" width="140" height="72" rx="8" fill="#fff"/>
+<rect x="143" y="94" width="34" height="46" rx="17" fill="#6c5ce7"/>
+<rect x="104" y="84" width="26" height="24" rx="6" fill="#ffc44d"/><rect x="190" y="84" width="26" height="24" rx="6" fill="#ffc44d"/>
+<circle cx="56" cy="100" r="13" fill="#ff6f61"/><rect x="42" y="115" width="28" height="30" rx="13" fill="#ff6f61"/>
+<circle cx="266" cy="100" r="13" fill="#2bb3a3"/><rect x="252" y="115" width="28" height="30" rx="13" fill="#2bb3a3"/>
+</svg>
+<h3>Find a flatmate you can actually live with</h3>
 <form method="post">
 <input name="email" type="email" placeholder="Email" required>
 <input name="password" type="password" placeholder="Password (8+ characters)" minlength="8" required>
@@ -124,7 +158,7 @@ LOGIN = STYLE + """
 <button name="action" value="signup">Sign up</button>
 </form>"""
 
-TABS = '<p><a href="/profile">My profile</a> | <a href="/matches">Matches</a> | <a href="/community">Community</a> | <a href="/flat">My flat</a> | <a href="/events">Events</a></p>'
+TABS = '<nav><a href="/profile">🏠 Profile</a><a href="/matches">💞 Matches</a><a href="/community">👥 Community</a><a href="/flat">🔑 My flat</a><a href="/events">🎉 Events</a></nav>'
 
 PROFILE = STYLE + TABS + """
 <form method="post" enctype="multipart/form-data">
@@ -180,7 +214,11 @@ def login():
             if request.form["action"] == "signup" and "adult" not in request.form:
                 msg = "You must be 18+ and accept the privacy policy to sign up."
             elif request.form["action"] == "signup":
-                db().auth.sign_up(creds)
+                result = db().auth.sign_up(creds)
+                if result.session:  # email confirmation is off
+                    session["token"] = result.session.access_token
+                    session["user_id"] = result.user.id
+                    return redirect("/profile")
                 msg = "Check your email and click the link, then log in."
             else:
                 result = db().auth.sign_in_with_password(creds)
@@ -231,9 +269,9 @@ def profile():
 
 MATCHES = STYLE + TABS + """
 {% for m in matches %}
-<div style="background:white;border:2px solid #1d2150;border-radius:16px;padding:14px;margin:14px 0">
-<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">{{ m.name }}</h3>
-<span style="background:#ffc44d;border-radius:8px;padding:8px;font-weight:bold">{{ m.score }}%</span></div>
+<div class="card">
+<div style="display:flex;gap:12px;align-items:center"><span class="avatar">{{ m.name[:1]|upper }}</span><h3 style="margin:0;flex:1">{{ m.name }}</h3>
+<span style="background:#ffc44d;border-radius:99px;padding:8px 12px;font-weight:bold">♥ {{ m.score }}%</span></div>
 {% if m.near %}<small>{{ m.near }}</small>{% endif %}
 {% if m.commute %}<small> · about {{ m.commute }} min commute (rough)</small>{% endif %}
 {% for url in m.photos %}<img src="{{ url }}" alt="Photo" style="width:100%;border-radius:10px;margin-top:8px">{% endfor %}
