@@ -158,7 +158,7 @@ LOGIN = STYLE + """
 <button name="action" value="signup">Sign up</button>
 </form>"""
 
-TABS = '<nav><a href="/profile">🏠 Profile</a><a href="/matches">💞 Matches</a><a href="/community">👥 Community</a><a href="/flat">🔑 My flat</a><a href="/events">🎉 Events</a></nav>'
+TABS = '<nav><a href="/profile">🏠 Profile</a><a href="/matches">✨ Vibe Match</a><a href="/community">👥 Community</a><a href="/flat">🔑 My flat</a><a href="/events">🎉 Events</a></nav>'
 
 PROFILE = STYLE + TABS + """
 <form method="post" enctype="multipart/form-data">
@@ -271,7 +271,7 @@ MATCHES = STYLE + TABS + """
 {% for m in matches %}
 <div class="card">
 <div style="display:flex;gap:12px;align-items:center"><span class="avatar">{{ m.name[:1]|upper }}</span><h3 style="margin:0;flex:1">{{ m.name }}</h3>
-<span style="background:#ffc44d;border-radius:99px;padding:8px 12px;font-weight:bold">♥ {{ m.score }}%</span></div>
+<span style="background:#ffc44d;border-radius:99px;padding:8px 12px;font-weight:bold">⚡ {{ m.score }}%</span></div>
 {% if m.near %}<small>{{ m.near }}</small>{% endif %}
 {% if m.commute %}<small> · about {{ m.commute }} min commute (rough)</small>{% endif %}
 {% for url in m.photos %}<img src="{{ url }}" alt="Photo" style="width:100%;border-radius:10px;margin-top:8px">{% endfor %}
@@ -285,7 +285,7 @@ MATCHES = STYLE + TABS + """
 <button name="action" value="block">Block</button>
 <button name="action" value="report">Report and block</button></form></details>
 </div>
-{% else %}<p>No matches yet.</p>{% endfor %}"""
+{% else %}<p>No vibe matches yet.</p>{% endfor %}"""
 
 
 @app.route("/matches")
