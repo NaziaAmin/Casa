@@ -135,6 +135,8 @@ button:active{transform:scale(.97)}
 .card{border-top:6px solid #ff6f61}
 .avatar{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#6c5ce7,#ff6f9c);color:white;display:grid;place-items:center;font-size:1.5rem;font-weight:700}
 .hero{width:100%;margin:4px 0 12px}
+h1{text-align:center}
+button.outline{background:white;color:#b4236b;border:2px solid #b4236b;box-shadow:none}
 </style>
 <h1>Casa</h1><p><b>{{ msg }}</b></p>
 """
@@ -149,13 +151,14 @@ LOGIN = STYLE + """
 <circle cx="56" cy="100" r="13" fill="#ff6f61"/><rect x="42" y="115" width="28" height="30" rx="13" fill="#ff6f61"/>
 <circle cx="266" cy="100" r="13" fill="#2bb3a3"/><rect x="252" y="115" width="28" height="30" rx="13" fill="#2bb3a3"/>
 </svg>
-<h3>Find a flatmate you can actually live with</h3>
-<form method="post">
-<input name="email" type="email" placeholder="Email" required>
-<input name="password" type="password" placeholder="Password (8+ characters)" minlength="8" required>
+<h3 style="text-align:center">Find a flatmate you can actually live with</h3>
+<form method="post" class="card">
+<label>Email<input name="email" type="email" placeholder="you@example.com" autocomplete="email" required></label>
+<label>Password<input name="password" type="password" placeholder="8+ characters" minlength="8" required></label>
 <button name="action" value="login">Log in</button>
-<label><input type="checkbox" name="adult" style="width:auto"> I am 18 or older and accept the <a href="/privacy">privacy policy</a> (needed to sign up)</label>
-<button name="action" value="signup">Sign up</button>
+<p style="text-align:center;margin:18px 0 4px"><b>New to Casa?</b></p>
+<label style="font-weight:400;font-size:.9rem"><input type="checkbox" name="adult">I am 18 or older and accept the <a href="/privacy">privacy policy</a></label>
+<button name="action" value="signup" class="outline">Create account</button>
 </form>"""
 
 TABS = '<nav><a href="/profile">🏠 Profile</a><a href="/matches">✨ Vibe Match</a><a href="/community">👥 Community</a><a href="/flat">🔑 My flat</a><a href="/events">🎉 Events</a></nav>'
