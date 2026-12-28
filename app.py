@@ -6,7 +6,7 @@ from datetime import date
 import httpx
 from dotenv import load_dotenv
 from flask import Flask, redirect, render_template_string, request, session
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 from supabase import create_client
 
 load_dotenv()
@@ -107,6 +107,9 @@ def db():
 STYLE = """<!doctype html><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Casa</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#b4236b">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
@@ -665,6 +668,25 @@ PRIVACY = STYLE + """
 @app.route("/privacy")
 def privacy():
     return render_template_string(PRIVACY, msg="", contact=os.environ.get("CONTACT_EMAIL", "not set yet"))
+
+
+@app.route("/manifest.json")
+def manifest():
+    icons = [{"src": f"/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (192, 512)]
+    return {"name": "Casa", "short_name": "Casa", "start_url": "/", "display": "standalone",
+            "background_color": "#eef2fb", "theme_color": "#b4236b", "icons": icons}
+
+
+@app.route("/icon-<any('192', '512'):size>.png")
+def icon(size):
+    image = Image.new("RGB", (512, 512), "#b4236b")
+    draw = ImageDraw.Draw(image)
+    draw.polygon([(96, 250), (256, 110), (416, 250)], fill="white")  # roof
+    draw.rectangle([140, 245, 372, 400], fill="white")  # walls
+    draw.rounded_rectangle([222, 300, 290, 400], radius=34, fill="#ffc44d")  # door
+    out = io.BytesIO()
+    image.resize((int(size), int(size))).save(out, "PNG")
+    return out.getvalue(), {"Content-Type": "image/png"}
 
 
 @app.post("/logout")
