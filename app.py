@@ -106,6 +106,11 @@ FRIENDLY = {"Invalid login credentials": "Wrong email or password. Try again or 
 def friendly(text):
     return next((nice for key, nice in FRIENDLY.items() if key in str(text)), text)
 
+DAILY = [("Ideal Sunday?", "Sleep in", "Go out"), ("Dinner plan?", "Cook at home", "Order in"),
+         ("Study or work spot?", "Cafe", "My room"), ("Pick a drink", "Chai", "Coffee"),
+         ("Weekend evening?", "Movie night", "Night walk"), ("Dirty dishes?", "Wash now", "Wash later"),
+         ("Better flat perk?", "Balcony", "Big kitchen")]
+
 
 def db():
     # A fresh client each time, so users never share a login
@@ -192,7 +197,7 @@ SIGNUP = STYLE + """
 </form>
 <p style="text-align:center">Already have an account? <a href="/">Log in</a></p>"""
 
-TABS = """<nav><a href="/matches"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>Vibe</a><a href="/community"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c1-8 13-8 14 0M16 5a3 3 0 010 6M18 14c3 1 4 3 4 6"/></svg>Community</a><a href="/events"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Events</a><a href="/flat"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v11h14V10M10 21v-6h4v6"/></svg>My flat</a><a href="/profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0"/></svg>Profile</a></nav>
+TABS = """<nav><a href="/matches"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>Find</a><a href="/community"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c1-8 13-8 14 0M16 5a3 3 0 010 6M18 14c3 1 4 3 4 6"/></svg>My Tribe</a><a href="/events"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Events</a><a href="/flat"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v11h14V10M10 21v-6h4v6"/></svg>My flat</a><a href="/profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0"/></svg>Profile</a></nav>
 <style>
 body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:9;justify-content:space-around;gap:0;background:white;padding:8px 4px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #1d215022}
@@ -208,6 +213,11 @@ nav a{position:relative}
 nav a.dot::after{content:"";position:absolute;top:2px;right:28%;width:10px;height:10px;border-radius:50%;background:#e5133a}
 .card{animation:rise .35s ease both}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
+progress{width:100%;height:12px;accent-color:#b4236b}
+.confetti{position:fixed;top:-12px;width:9px;height:14px;z-index:20;pointer-events:none;animation:fall 2.5s linear both}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+nav a:active svg{transform:scale(1.3)}
+nav svg{transition:transform .15s}
 .send{display:flex;gap:8px}.send button{width:auto;padding:12px 20px}
 </style>
 <script>
@@ -221,7 +231,7 @@ setInterval(async () => {
   const fresh = new DOMParser().parseFromString(html, "text/html").getElementById("room");
   if (fresh && fresh.innerHTML !== room.innerHTML) { room.innerHTML = fresh.innerHTML; room.scrollTop = room.scrollHeight; }
 }, 5000);
-// Red dot on Vibe when there is a new match or message
+// Red dot on Find when there is a new match or message
 async function checkAlerts() {
   const data = await (await fetch("/alerts")).json();
   if (!data.who) return;
@@ -232,11 +242,31 @@ async function checkAlerts() {
   } catch (e) {}
 }
 checkAlerts(); setInterval(checkAlerts, 30000);
+// Confetti the first time you see your matches in a visit
+document.addEventListener("DOMContentLoaded", () => {
+  const count = document.querySelectorAll(".matched").length;
+  try {
+    if (!count || Number(sessionStorage.getItem("party") || 0) >= count) return;
+    sessionStorage.setItem("party", count);
+  } catch (e) { return; }
+  for (let i = 0; i < 60; i++) {
+    const bit = document.createElement("i");
+    bit.className = "confetti";
+    bit.style.left = Math.random() * 100 + "vw";
+    bit.style.background = ["#b4236b", "#ffc44d", "#6c5ce7", "#2bb3a3"][i % 4];
+    bit.style.animationDelay = Math.random() * 0.8 + "s";
+    document.body.appendChild(bit);
+    setTimeout(() => bit.remove(), 3500);
+  }
+});
 </script>"""
 
 PROFILE = STYLE + TABS + """
 <h3>Your profile</h3>
-{% if not p %}<div class="card"><b>3 easy steps</b><br>1. Fill the basics below<br>2. See your Vibe Match<br>3. Tap Interested, then chat when it's mutual</div>{% endif %}
+{% if p %}{% set done = [p.get('bio'), p.get('metro'), p.get('move_in'), p.get('deposit') is not none, p.get('furnished') != 'Furnishing: any']|select|list|length %}
+<div class="card"><b>Profile {{ 50 + done * 10 }}% complete</b><progress max="100" value="{{ 50 + done * 10 }}"></progress>
+<small>Add your bio and room details under “more details”.</small></div>{% endif %}
+{% if not p %}<div class="card"><b>3 easy steps</b><br>1. Fill the basics below<br>2. Find your matches<br>3. Tap Interested, then chat when it's mutual</div>{% endif %}
 <form method="post" enctype="multipart/form-data">
 <input name="name" placeholder="First name" value="{{ p.get('name', '') }}" required>
 <select name="looking_for" required>
@@ -257,6 +287,7 @@ PROFILE = STYLE + TABS + """
 </select></label>
 {% endfor %}
 <details><summary>Add more details (optional)</summary>
+<input name="bio" maxlength="200" placeholder="About me, in one line" value="{{ p.get('bio') or '' }}">
 <label>Show people within<select name="radius">
 {% for r in [2, 5, 10, 0] %}<option value="{{ r }}" {% if p.get('radius', 0) == r %}selected{% endif %}>{{ r ~ ' km' if r else 'Whole city' }}</option>{% endfor %}
 </select></label>
@@ -276,6 +307,7 @@ PROFILE = STYLE + TABS + """
 </details>
 <button>Save profile</button>
 </form>
+<p><a href="https://wa.me/?text={{ ('Find a flatmate on Casa: ' ~ request.host_url)|urlencode }}">📲 Invite friends on WhatsApp</a></p>
 <form method="post" action="/logout"><button>Log out</button></form>
 <form method="post" action="/delete">
 <label><input type="checkbox" required style="width:auto"> Delete my account permanently</label>
@@ -361,6 +393,7 @@ def profile():
             data["move_in"] = request.form["move_in"] or None
             data["furnished"] = request.form["furnished"]
             data["metro"] = request.form["metro"]
+            data["bio"] = request.form["bio"]
             table.upsert(data).execute()
             for name in ("me", "room"):
                 file = request.files.get(f"{name}_photo")
@@ -379,11 +412,14 @@ def profile():
             return redirect("/")
         return render_template_string(STYLE, msg=str(e))
     if not rows and not msg:
-        msg = "🎉 Welcome to Casa! Fill in your profile to see your vibe matches."
+        msg = "🎉 Welcome to Casa! Fill in your profile to see your matches."
     return render_template_string(PROFILE, msg=msg, p=rows[0] if rows else {}, questions=QUESTIONS, cities=CITIES, areas=AREAS, private=PRIVATE, flags=FLAGS)
 
 
 MATCHES = STYLE + TABS + """
+<h3>Find</h3>
+<p><a href="/saved">★ My shortlist and compare</a></p>
+<details><summary>Stay safe</summary><p>Meet first in a public place, tell someone where you are going, and never pay a deposit before seeing the flat.</p></details>
 {% for m in matches %}
 <div class="card">
 <div style="display:flex;gap:12px;align-items:center"><span class="avatar">{{ m.name[:1]|upper }}</span><h3 style="margin:0;flex:1">{{ m.name }}</h3>
@@ -391,9 +427,13 @@ MATCHES = STYLE + TABS + """
 {% if m.near %}<small>{{ m.near }}</small>{% endif %}
 
 {% for url in m.photos %}<img src="{{ url }}" alt="Photo" style="width:100%;border-radius:10px;margin-top:8px">{% endfor %}
+{% if m.college %}<p><b>🎓 College email</b></p>{% endif %}
+{% if m.bio %}<p>“{{ m.bio }}”</p>{% endif %}
+<details><summary>Why this match?</summary>{% for q, yours, theirs in m.compare %}<p><b>{{ q }}</b> {{ '✅' if yours == theirs else '⚠️' }}<br>You: {{ yours }} · {{ m.name }}: {{ theirs }}</p>{% endfor %}</details>
+<form method="post" action="/save"><input type="hidden" name="to_id" value="{{ m.id }}"><button class="outline">{{ '★ Saved (tap to remove)' if m.id in saved else '☆ Save to shortlist' }}</button></form>
 <p>{% if m.deposit is not none %}Deposit ₹{{ m.deposit }}. {% endif %}{% if m.furnished and m.furnished != 'Furnishing: any' %}{{ m.furnished }}. {% endif %}{% if m.move_in %}Move in {{ m.move_in }}. {% endif %}{% if m.metro %}Metro: {{ m.metro }}{% endif %}</p>
 <p>{{ m.area }}, {{ m.city }}, ₹{{ m.budget }} a month<br>You both: {{ m.same|join(', ') or 'nothing in common yet' }}</p>
-{% if m.id in mutual %}<p><b>It's a match!</b> <a href="/chat/{{ m.id }}">Chat</a></p>
+{% if m.id in mutual %}<p class="matched"><b>It's a match!</b> <a href="/chat/{{ m.id }}">Chat</a></p>
 {% elif m.id in liked %}<p>Interest saved.</p>
 {% else %}<form method="post" action="/interested"><input type="hidden" name="to_id" value="{{ m.id }}"><button>Interested</button></form>{% endif %}
 <details><summary>Block or report</summary><form method="post" action="/block"><input type="hidden" name="to_id" value="{{ m.id }}">
@@ -401,7 +441,7 @@ MATCHES = STYLE + TABS + """
 <button name="action" value="block">Block</button>
 <button name="action" value="report">Report and block</button></form></details>
 </div>
-{% else %}<div class="card"><p><b>No vibe matches yet.</b></p><p>Try a wider radius or check your budget.</p><a href="/profile">Edit my profile</a></div>{% endfor %}"""
+{% else %}<div class="card"><p><b>No matches yet.</b></p><p>Try a wider radius or check your budget.</p><a href="/profile">Edit my profile</a></div>{% endfor %}"""
 
 
 @app.route("/matches")
@@ -415,6 +455,8 @@ def matches():
         liked = [r["to_id"] for r in mine]
         mutual = client.rpc("mutual_matches", {}).execute().data
         allowed = client.rpc("compatible_ids", {}).execute().data
+        college = client.rpc("college_ids", {}).execute().data
+        saved = [r["to_id"] for r in client.table("shortlist").select("to_id").execute().data]
     except Exception as e:
         return render_template_string(STYLE, msg=str(e))
     me = next((r for r in rows if r["id"] == session["user_id"]), None)
@@ -448,12 +490,14 @@ def matches():
             if other[key] == me[key]:
                 score += weight
                 same.append(answers[me[key]])
-        found.append({**other, "score": score, "same": same, "near": near})
+        compare = [(q, a[me[k]], a[other[k]]) for k, (q, a, _) in QUESTIONS.items()]
+        found.append({**other, "score": score, "same": same, "near": near, "compare": compare,
+                      "college": other["id"] in college})
 
     found.sort(key=lambda m: m["score"], reverse=True)
     for m in found:
         m["photos"] = [u for u in (photo_url(m["id"], "me"), photo_url(m["id"], "room")) if u]
-    return render_template_string(MATCHES, msg="", matches=found, liked=liked, mutual=mutual)
+    return render_template_string(MATCHES, msg="", matches=found, saved=saved, liked=liked, mutual=mutual)
 
 
 @app.post("/interested")
@@ -475,6 +519,9 @@ CHAT = STYLE + TABS + """
 <button name="action" value="block">Block</button><button name="action" value="report">Report and block</button></form></details>
 <div id="room" class="room">{% for m in messages %}<div class="msg {{ 'mine' if m.from_id == me }}">{{ m.body }}</div>
 {% else %}<p>Say hi!</p>{% endfor %}</div>
+<details {% if not messages %}open{% endif %}><summary>Icebreakers</summary><form method="post">
+{% for line in ['How do you like to split chores?', 'What is your usual daily routine?', 'How often do you have guests over?', 'When are you planning to move?'] %}<button class="outline" name="body" value="{{ line }}">{{ line }}</button>{% endfor %}
+</form></details>
 <form method="post">
 <input name="body" placeholder="Message" maxlength="500" autocomplete="off" required>
 <button>Send</button>
@@ -535,16 +582,18 @@ def delete_account():
 
 
 COMMUNITY = STYLE + TABS + """
-<h3>Community near {{ area }}</h3>
+<h3>My Tribe near {{ area }}</h3>
 <p>{{ count }} other(s) within 2 km have joined.</p>
 {% if joined %}
 {% for idea in ideas %}<form method="post"><p>💡 {{ idea[0] }}</p><input type="hidden" name="body" value="{{ idea[1] }}"><button>Post this plan</button></form>{% endfor %}
+<div class="card"><b>Today’s question: {{ daily[0] }}</b>
+<form method="post" class="send">{% for a in daily[1:] %}<button class="outline" style="flex:1" name="body" value="{{ daily[0] }} I pick: {{ a }}">{{ a }}</button>{% endfor %}</form></div>
 <div id="room" class="room">
 {% for p in posts|reverse %}<div class="msg {{ 'mine' if p.from_id == me }}"><small>{{ p.name }}</small>{{ p.body }}
 {% if p.from_id != me %}<details><summary>Report</summary><form method="post" action="/block"><input type="hidden" name="to_id" value="{{ p.from_id }}"><input type="hidden" name="reason" value="Community post {{ p.id }}"><button name="action" value="report">Report and block</button></form></details>{% endif %}</div>
 {% else %}<p>No messages yet. Say hi!</p>{% endfor %}</div>
 <form method="post" class="send"><input name="body" maxlength="500" placeholder="Message the group" autocomplete="off" required><button>Send</button></form>
-<form method="post"><button name="leave" value="1">Leave community</button></form>
+<form method="post"><button name="leave" value="1">Leave my tribe</button></form>
 {% else %}
 <p>Join to see posts. Members can see your first name on anything you post.</p>
 <form method="post"><button name="join" value="1">Join</button></form>
@@ -590,7 +639,7 @@ def community():
                               f"Anyone up for {plan} this weekend?"))
     except Exception as e:
         return render_template_string(STYLE, msg=str(e))
-    return render_template_string(COMMUNITY, ideas=ideas, msg="", area=mine["area"], me=me, posts=posts,
+    return render_template_string(COMMUNITY, daily=DAILY[date.today().toordinal() % len(DAILY)], ideas=ideas, msg="", area=mine["area"], me=me, posts=posts,
                                   joined=mine["community"], count=len([i for i in members if i != me]))
 
 
@@ -808,6 +857,49 @@ def alerts():
         return {"n": matched + received, "who": me}
     except Exception:
         return {"n": 0}
+
+
+SAVED = STYLE + TABS + """
+<h3>My shortlist</h3>
+{% if people %}<div class="card" style="overflow-x:auto"><table cellpadding="8">
+{% for label, key in [('Name','name'),('Area','area'),('Rent / budget ₹','budget'),('Deposit ₹','deposit'),('Furnishing','furnished'),('Move in','move_in'),('Metro','metro')] %}
+<tr><th align="left">{{ label }}</th>{% for p in people %}<td>{{ p[key] if p[key] is not none and p[key] != '' else '–' }}</td>{% endfor %}</tr>{% endfor %}
+<tr><th align="left">Habits in common</th>{% for p in people %}<td>{{ p.common }} of 5</td>{% endfor %}</tr></table></div>
+{% else %}<p>Nothing saved yet. Tap ☆ on a match.</p>{% endif %}
+<p><a href="/matches">Back to Find</a></p>"""
+
+
+@app.route("/saved")
+def saved_list():
+    if "token" not in session:
+        return redirect("/")
+    try:
+        client = db()
+        ids = [r["to_id"] for r in client.table("shortlist").select("to_id").execute().data]
+        rows = client.table("profiles").select("*").execute().data
+        me = next((r for r in rows if r["id"] == session["user_id"]), None)
+        if me is None:
+            return redirect("/profile")
+        people = [{**r, "common": sum(r[k] == me[k] for k in QUESTIONS)} for r in rows if r["id"] in ids]
+    except Exception as e:
+        return render_template_string(STYLE + TABS, msg=str(e))
+    return render_template_string(SAVED, msg="", people=people)
+
+
+@app.post("/save")
+def save():
+    if "token" not in session:
+        return redirect("/")
+    row = {"from_id": session["user_id"], "to_id": request.form["to_id"]}
+    try:
+        table = db().table("shortlist")
+        if table.select("to_id").eq("to_id", row["to_id"]).execute().data:
+            db().table("shortlist").delete().eq("to_id", row["to_id"]).execute()
+        else:
+            db().table("shortlist").insert(row).execute()
+    except Exception as e:
+        return render_template_string(STYLE + TABS, msg=str(e))
+    return redirect("/matches")
 
 
 @app.post("/logout")
