@@ -163,6 +163,10 @@ button:active{transform:scale(.97)}
 .avatar{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#6c5ce7,#ff6f9c);color:white;display:grid;place-items:center;font-size:1.5rem;font-weight:700}
 .hero{width:100%;margin:4px 0 12px}
 h1{font-size:3.2rem;letter-spacing:-3px}
+.poster{text-align:center;margin:4px 0 18px}
+.poster h2{font-size:2.1rem;line-height:1.05;letter-spacing:-1.5px;margin:0 0 16px}
+.poster span{display:inline-block;margin:5px 3px;padding:7px 13px;border:2px solid #14121f;border-radius:10px;box-shadow:3px 3px 0 #14121f;font-weight:700;font-size:.9rem;transform:rotate(var(--r))}
+body{background:#f6f3ff}
 h1 span{-webkit-text-fill-color:#9bd400;color:#9bd400}
 #bar{position:fixed;top:0;left:0;height:4px;width:0;background:#c6ff3d;z-index:30}
 .loading #bar{width:90%;transition:width 8s ease-out}
@@ -173,16 +177,13 @@ button.outline{background:white;color:#6d28ff;border:2px solid #6d28ff;box-shado
 """
 
 LOGIN = STYLE + """
-<svg class="hero" viewBox="0 0 320 150" role="img" aria-label="Two flatmates outside their home">
-<circle cx="260" cy="36" r="22" fill="#c6ff3d"/>
-<path d="M70 70L160 18l90 52z" fill="#6d28ff"/>
-<rect x="90" y="68" width="140" height="72" rx="8" fill="#fff"/>
-<rect x="143" y="94" width="34" height="46" rx="17" fill="#6c5ce7"/>
-<rect x="104" y="84" width="26" height="24" rx="6" fill="#c6ff3d"/><rect x="190" y="84" width="26" height="24" rx="6" fill="#c6ff3d"/>
-<circle cx="56" cy="100" r="13" fill="#ff4d8d"/><rect x="42" y="115" width="28" height="30" rx="13" fill="#ff4d8d"/>
-<circle cx="266" cy="100" r="13" fill="#2bb3a3"/><rect x="252" y="115" width="28" height="30" rx="13" fill="#2bb3a3"/>
-</svg>
-<h3 style="text-align:center">Find a flatmate you can actually live with</h3>
+<div class="poster">
+<h2>find your people,<br>not just a room.</h2>
+<span style="--r:-4deg;background:#c6ff3d">early sleeper</span>
+<span style="--r:3deg;background:#ff4d8d;color:white">chai &gt; coffee</span>
+<span style="--r:-2deg;background:white">does the dishes</span>
+<span style="--r:4deg;background:#14121f;color:white">no 3am calls</span>
+</div>
 <p id="confirmed" class="card" style="display:none;text-align:center"><b>✅ Email confirmed! Log in to set up your profile.</b></p>
 <script>
 // The email link brings people back with extra text in the address
@@ -300,6 +301,7 @@ PROFILE = STYLE + TABS + """
 </select></label>
 {% endfor %}
 <div class="card"><h3 style="margin-top:0">📸 Photos</h3>
+<div style="display:flex;gap:8px">{% for url in my_photos %}<img src="{{ url }}" alt="Your uploaded photo" style="width:50%;height:140px;object-fit:cover;border-radius:14px">{% endfor %}</div>
 <label>Your photo<input type="file" name="me_photo" accept="image/*"></label>
 <label>Room photo<input type="file" name="room_photo" accept="image/*"></label>
 <small>Pick a photo, then tap Save profile.</small></div>
@@ -433,7 +435,8 @@ def profile():
         return render_template_string(STYLE, msg=str(e))
     if not rows and not msg:
         msg = "🎉 Welcome to Casa! Fill in your profile to see your matches."
-    return render_template_string(PROFILE, msg=msg, p=rows[0] if rows else {}, questions=QUESTIONS, cities=CITIES, areas=AREAS, private=PRIVATE, flags=FLAGS)
+    my_photos = [u for u in (photo_url(session["user_id"], n) for n in ("me", "room")) if u] if rows else []
+    return render_template_string(PROFILE, my_photos=my_photos, msg=msg, p=rows[0] if rows else {}, questions=QUESTIONS, cities=CITIES, areas=AREAS, private=PRIVATE, flags=FLAGS)
 
 
 MATCHES = STYLE + TABS + """
@@ -957,6 +960,12 @@ def feedback():
     except Exception as e:
         return render_template_string(STYLE + TABS, msg=str(e))
     return render_template_string(STYLE + TABS, msg="Thank you! Your feedback was sent.")
+
+
+@app.route("/.well-known/assetlinks.json")
+def assetlinks():
+    # Paste the contents of assetlinks.json into Render as ASSETLINKS
+    return os.environ.get("ASSETLINKS", "[]"), {"Content-Type": "application/json"}
 
 
 @app.route("/sw.js")
