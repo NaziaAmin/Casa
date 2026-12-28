@@ -181,7 +181,8 @@ TABS = '<nav><a href="/profile">🏠 Profile</a><a href="/matches">✨ Vibe Matc
 PROFILE = STYLE + TABS + """
 <form method="post" enctype="multipart/form-data">
 <input name="name" placeholder="First name" value="{{ p.get('name', '') }}" required>
-<select name="looking_for">
+<select name="looking_for" required>
+<option value="">Are you looking for a room?</option>
 <option value="room" {% if p.get('looking_for') == 'room' %}selected{% endif %}>I need a room</option>
 <option value="flatmate" {% if p.get('looking_for') == 'flatmate' %}selected{% endif %}>I have a room</option>
 </select>
@@ -190,15 +191,17 @@ PROFILE = STYLE + TABS + """
 </select></label>
 <input name="area" list="areas" placeholder="Area, e.g. Lajpat Nagar" value="{{ p.get('area', '') }}" required>
 <datalist id="areas">{% for a in areas %}<option value="{{ a }}">{% endfor %}</datalist>
-<label>Show people within<select name="radius">
-{% for r in [2, 5, 10, 0] %}<option value="{{ r }}" {% if p.get('radius', 0) == r %}selected{% endif %}>{{ r ~ ' km' if r else 'Whole city' }}</option>{% endfor %}
-</select></label>
 <input name="budget" type="number" min="1" placeholder="Monthly budget or rent share" value="{{ p.get('budget', '') }}" required>
 {% for key, q in questions.items() %}
-<label>{{ q[0] }}<select name="{{ key }}">
+<label>{{ q[0] }}<select name="{{ key }}" required>
+<option value="">Choose one</option>
 {% for answer in q[1] %}<option value="{{ loop.index0 }}" {% if p.get(key) == loop.index0 %}selected{% endif %}>{{ answer }}</option>{% endfor %}
 </select></label>
 {% endfor %}
+<details><summary>Add more details (optional)</summary>
+<label>Show people within<select name="radius">
+{% for r in [2, 5, 10, 0] %}<option value="{{ r }}" {% if p.get('radius', 0) == r %}selected{% endif %}>{{ r ~ ' km' if r else 'Whole city' }}</option>{% endfor %}
+</select></label>
 {% for key, f in private.items() %}
 <label>{{ f[0] }}<select name="{{ key }}">
 {% for choice in [f[2]] + f[1] %}<option {% if p.get(key) == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}
@@ -211,10 +214,8 @@ PROFILE = STYLE + TABS + """
 <select name="furnished">{% for c in ['Furnishing: any', 'Furnished', 'Semi-furnished', 'Unfurnished'] %}<option {% if p.get('furnished') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
 <label>Move-in date<input name="move_in" type="date" value="{{ p.get('move_in') or '' }}"></label>
 <input name="metro" placeholder="Nearest metro" value="{{ p.get('metro') or '' }}">
-<h3>Commute (Delhi only)</h3>
-<input name="commute_area" list="areas" placeholder="College or office area" value="{{ p.get('commute_area') or '' }}">
-<select name="max_commute">{% for m in [0, 30, 45, 60] %}<option value="{{ m }}" {% if p.get('max_commute', 0) == m %}selected{% endif %}>{{ 'Up to %d minutes' % m if m else 'Any commute' }}</option>{% endfor %}</select>
 {% for key, label in flags.items() %}<label><input type="checkbox" name="{{ key }}" style="width:auto" {% if p.get(key) %}checked{% endif %}> {{ label }}</label>{% endfor %}
+</details>
 <button>Save profile</button>
 </form>
 <form method="post" action="/logout"><button>Log out</button></form>
@@ -302,8 +303,6 @@ def profile():
             data["move_in"] = request.form["move_in"] or None
             data["furnished"] = request.form["furnished"]
             data["metro"] = request.form["metro"]
-            data["commute_area"] = request.form["commute_area"]
-            data["max_commute"] = int(request.form["max_commute"])
             table.upsert(data).execute()
             for name in ("me", "room"):
                 file = request.files.get(f"{name}_photo")
@@ -332,7 +331,7 @@ MATCHES = STYLE + TABS + """
 <div style="display:flex;gap:12px;align-items:center"><span class="avatar">{{ m.name[:1]|upper }}</span><h3 style="margin:0;flex:1">{{ m.name }}</h3>
 <span style="background:#ffc44d;border-radius:99px;padding:8px 12px;font-weight:bold">⚡ {{ m.score }}%</span></div>
 {% if m.near %}<small>{{ m.near }}</small>{% endif %}
-{% if m.commute %}<small> · about {{ m.commute }} min commute (rough)</small>{% endif %}
+
 {% for url in m.photos %}<img src="{{ url }}" alt="Photo" style="width:100%;border-radius:10px;margin-top:8px">{% endfor %}
 <p>{% if m.deposit is not none %}Deposit ₹{{ m.deposit }}. {% endif %}{% if m.furnished and m.furnished != 'Furnishing: any' %}{{ m.furnished }}. {% endif %}{% if m.move_in %}Move in {{ m.move_in }}. {% endif %}{% if m.metro %}Metro: {{ m.metro }}{% endif %}</p>
 <p>{{ m.area }}, {{ m.city }}, ₹{{ m.budget }} a month<br>You both: {{ m.same|join(', ') or 'nothing in common yet' }}</p>
@@ -386,19 +385,12 @@ def matches():
             continue
         if (me["no_pets"] and other["pets"]) or (other["no_pets"] and me["pets"]):
             continue
-        commute = None
-        if me["city"] == "Delhi" and me["looking_for"] == "room":
-            trip = distance_km(me.get("commute_area") or "", other["area"])
-            if trip is not None:
-                commute = round(trip * 4 + 10)  # rough estimate, not live traffic
-            if me["max_commute"] and (commute is None or commute > me["max_commute"]):
-                continue
         score, same = 0, []
         for key, (_, answers, weight) in QUESTIONS.items():
             if other[key] == me[key]:
                 score += weight
                 same.append(answers[me[key]])
-        found.append({**other, "score": score, "same": same, "near": near, "commute": commute})
+        found.append({**other, "score": score, "same": same, "near": near})
 
     found.sort(key=lambda m: m["score"], reverse=True)
     for m in found:
