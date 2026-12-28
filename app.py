@@ -89,6 +89,7 @@ RELIGIONS = ["Hindu", "Muslim", "Sikh", "Christian", "Buddhist", "Jain", "Parsi"
 
 # field: (label, choices, choice that means "skip")
 PRIVATE = {
+    "gender": ("I am", ["Woman", "Man"], "Prefer not to say"),
     "home_state": ("My home state", STATES, "Prefer not to say"),
     "religion": ("My religion", RELIGIONS, "Prefer not to say"),
     "want_state": ("Preferred home state", STATES, "Any"),
@@ -197,7 +198,7 @@ SIGNUP = STYLE + """
 </form>
 <p style="text-align:center">Already have an account? <a href="/">Log in</a></p>"""
 
-TABS = """<nav><a href="/matches"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>Find</a><a href="/community"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c1-8 13-8 14 0M16 5a3 3 0 010 6M18 14c3 1 4 3 4 6"/></svg>My Tribe</a><a href="/events"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Events</a><a href="/flat"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v11h14V10M10 21v-6h4v6"/></svg>My flat</a><a href="/profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0"/></svg>Profile</a></nav>
+TABS = """<nav><a href="/matches"><svg viewBox="0 0 24 24"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>Find</a><a href="/community"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c1-8 13-8 14 0M16 5a3 3 0 010 6M18 14c3 1 4 3 4 6"/></svg>My Tribe</a><a href="/events"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Plans</a><a href="/flat"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v11h14V10M10 21v-6h4v6"/></svg>My flat</a><a href="/profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0"/></svg>Profile</a></nav>
 <style>
 body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:9;justify-content:space-around;gap:0;background:white;padding:8px 4px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #1d215022}
@@ -291,6 +292,7 @@ PROFILE = STYLE + TABS + """
 <label>Show people within<select name="radius">
 {% for r in [2, 5, 10, 0] %}<option value="{{ r }}" {% if p.get('radius', 0) == r %}selected{% endif %}>{{ r ~ ' km' if r else 'Whole city' }}</option>{% endfor %}
 </select></label>
+<label style="font-weight:400"><input type="checkbox" name="women_only" {% if p.get('women_only') %}checked{% endif %}>Match me with women only (for women)</label>
 {% for key, f in private.items() %}
 <label>{{ f[0] }}<select name="{{ key }}">
 {% for choice in [f[2]] + f[1] %}<option {% if p.get(key) == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}
@@ -308,6 +310,8 @@ PROFILE = STYLE + TABS + """
 <button>Save profile</button>
 </form>
 <p><a href="https://wa.me/?text={{ ('Find a flatmate on Casa: ' ~ request.host_url)|urlencode }}">📲 Invite friends on WhatsApp</a></p>
+<form method="post" action="/pause"><button class="outline">{{ 'Show my profile again' if p.get('hidden') else 'I found a flatmate: pause my profile' }}</button></form>
+<details><summary>Send feedback or report a bug</summary><form method="post" action="/feedback"><input name="body" maxlength="500" placeholder="What should be better?" required><button>Send</button></form></details>
 <form method="post" action="/logout"><button>Log out</button></form>
 <form method="post" action="/delete">
 <label><input type="checkbox" required style="width:auto"> Delete my account permanently</label>
@@ -400,6 +404,7 @@ def profile():
                 if file and file.filename:
                     upload_photo(file, name)
             extra = {k: request.form[k] for k in PRIVATE}
+            extra["women_only"] = "women_only" in request.form and extra["gender"] == "Woman"
             db().table("private_details").upsert({"id": session["user_id"], **extra}).execute()
             msg = "Saved!"
         rows = db().table("profiles").select("*").eq("id", session["user_id"]).execute().data
@@ -469,6 +474,8 @@ def matches():
             continue  # room seekers only see room holders, and vice versa
         if other["city"] != me["city"]:
             continue  # only people in the same city
+        if other["hidden"]:
+            continue  # paused profile
         if other["id"] not in allowed:
             continue  # doesn't fit one person's preferences
         seeker, holder = (me, other) if me["looking_for"] == "room" else (other, me)
@@ -586,6 +593,7 @@ COMMUNITY = STYLE + TABS + """
 <p>{{ count }} other(s) within 2 km have joined.</p>
 {% if joined %}
 {% for idea in ideas %}<form method="post"><p>💡 {{ idea[0] }}</p><input type="hidden" name="body" value="{{ idea[1] }}"><button>Post this plan</button></form>{% endfor %}
+<p><a href="/events">📍 See plans near you or start one</a></p>
 <div class="card"><b>Today’s question: {{ daily[0] }}</b>
 <form method="post" class="send">{% for a in daily[1:] %}<button class="outline" style="flex:1" name="body" value="{{ daily[0] }} I pick: {{ a }}">{{ a }}</button>{% endfor %}</form></div>
 <div id="room" class="room">
@@ -718,20 +726,22 @@ def flat():
 
 
 EVENTS = STYLE + TABS + """
-<h3>Events near {{ area }}</h3>
-{% for e in events %}<p><b>{{ e.title }}</b><br>{{ e.day }} at {{ e.venue }}, {{ e.area }}<br>{{ counts.get(e.id|string, 0) }} going</p>
-<form method="post"><input type="hidden" name="event_id" value="{{ e.id }}"><button name="do" value="going">Going</button></form>
+<h3>Plans near {{ area }}</h3>
+{% for e in events %}<div class="card"><b>{{ e.title }}</b><br>{{ e.day }} {{ e.at_time or '' }} · {{ e.venue }}, {{ e.area }}<br>{{ counts.get(e.id|string, 0) }} going{% if e.spots %} of {{ e.spots }} spots{% endif %}</div>
+<form method="post"><input type="hidden" name="event_id" value="{{ e.id }}"><button name="do" value="going">{{ 'Cancel my spot' if e.id in joined else "I'm in" }}</button></form>
 {% if e.from_id != me %}<details><summary>Report</summary><form method="post" action="/block"><input type="hidden" name="to_id" value="{{ e.from_id }}"><input type="hidden" name="reason" value="Event {{ e.id }}"><button name="action" value="report">Report and block host</button></form></details>{% endif %}
-{% else %}<p>No upcoming events nearby.</p>{% endfor %}
-<h3>Add an event</h3>
+{% else %}<p>No plans nearby yet. Start one below!</p>{% endfor %}
+<h3>Start a plan</h3>
 <p>Use public places only.</p>
 <form method="post">
-<input name="title" placeholder="Event name" maxlength="100" required>
+<input name="title" placeholder="e.g. Saturday chai" maxlength="100" required>
 <input name="venue" placeholder="Public venue" maxlength="100" required>
 <input name="area" list="areas" placeholder="Area" maxlength="60" required>
 <datalist id="areas">{% for a in areas %}<option value="{{ a }}">{% endfor %}</datalist>
 <input name="day" type="date" min="{{ today }}" required>
-<button name="do" value="add">Add event</button></form>"""
+<input name="at_time" type="time">
+<input name="spots" type="number" min="2" max="100" placeholder="Spots (optional)">
+<button name="do" value="add">Post plan</button></form>"""
 
 
 @app.route("/events", methods=["GET", "POST"])
@@ -749,10 +759,17 @@ def events():
             if request.form["do"] == "add":
                 event = {k: request.form[k] for k in ("title", "venue", "area", "day")}
                 event.update({"from_id": me, "city": mine["city"]})
+                event["at_time"] = request.form["at_time"] or None
+                event["spots"] = request.form["spots"] or None
                 client.table("events").insert(event).execute()
             else:
                 going = {"event_id": int(request.form["event_id"]), "user_id": me}
-                client.table("event_going").upsert(going, ignore_duplicates=True).execute()
+                if client.table("event_going").select("event_id").eq("event_id", going["event_id"]).execute().data:
+                    db().table("event_going").delete().eq("event_id", going["event_id"]).execute()
+                else:
+                    if not db().rpc("has_room", {"plan": going["event_id"]}).execute().data:
+                        return render_template_string(STYLE + TABS, msg="Sorry, that plan is full.")
+                    db().table("event_going").insert(going).execute()
             return redirect("/events")
 
         def nearby(e):
@@ -763,10 +780,11 @@ def events():
 
         upcoming = (client.table("events").select("*").eq("city", mine["city"])
                     .gte("day", date.today().isoformat()).order("day").execute().data)
+        joined = [r["event_id"] for r in client.table("event_going").select("event_id").execute().data]
         counts = {str(r["event_id"]): r["total"] for r in client.rpc("event_counts", {}).execute().data}
     except Exception as e:
         return render_template_string(STYLE + TABS, msg=str(e))
-    return render_template_string(EVENTS, msg="", area=mine["area"], me=me, counts=counts, areas=AREAS,
+    return render_template_string(EVENTS, joined=joined, msg="", area=mine["area"], me=me, counts=counts, areas=AREAS,
                                   today=date.today().isoformat(), events=[e for e in upcoming if nearby(e)])
 
 
@@ -775,7 +793,7 @@ PRIVACY = STYLE + """
 <p>Casa is for people aged 18 or older.</p>
 <p><b>What we collect:</b> email, profile answers, area, budget, photos, optional home state and religion with your preferences, likes, messages, posts, events, team expenses, blocks and reports.</p>
 <p><b>Why:</b> to match flatmates, run the features you use and keep users safe.</p>
-<p><b>Who sees it:</b> logged-in users can see profiles and photos. Home state and religion are used for matching and not shown. The app owner can access stored data. We use Supabase to store data and Render to host the site.</p>
+<p><b>Who sees it:</b> logged-in users can see profiles and photos. Gender, home state and religion are used for matching and not shown. The app owner can access stored data. We use Supabase to store data and Render to host the site.</p>
 <p><b>Deleting:</b> use Delete account on your profile. Some records, such as reports and team details, may remain.</p>
 <p><b>Contact:</b> {{ contact }}</p>"""
 
@@ -900,6 +918,32 @@ def save():
     except Exception as e:
         return render_template_string(STYLE + TABS, msg=str(e))
     return redirect("/matches")
+
+
+@app.post("/pause")
+def pause():
+    if "token" not in session:
+        return redirect("/")
+    try:
+        table = db().table("profiles")
+        now = table.select("hidden").eq("id", session["user_id"]).execute().data
+        if now:
+            db().table("profiles").update({"hidden": not now[0]["hidden"]}).eq("id", session["user_id"]).execute()
+    except Exception as e:
+        return render_template_string(STYLE + TABS, msg=str(e))
+    return redirect("/profile")
+
+
+@app.post("/feedback")
+def feedback():
+    if "token" not in session:
+        return redirect("/")
+    try:
+        note = {"from_id": session["user_id"], "body": request.form["body"]}
+        db().table("feedback").insert(note, returning="minimal").execute()
+    except Exception as e:
+        return render_template_string(STYLE + TABS, msg=str(e))
+    return render_template_string(STYLE + TABS, msg="Thank you! Your feedback was sent.")
 
 
 @app.post("/logout")
