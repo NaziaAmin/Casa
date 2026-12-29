@@ -334,9 +334,6 @@ PROFILE = STYLE + TABS + """
 </details>
 <button>Save profile</button>
 </form>
-{% if p %}<div class="card" style="text-align:center"><small>Just for fun: your flatmate type, from your answers</small><h2 style="margin:8px 0">{{ my_type }}</h2>
-<p>{% for b in badges %}<span style="display:inline-block;background:#efe8ff;border-radius:99px;padding:5px 11px;margin:3px">{{ b }}</span>{% endfor %}</p>
-<button type="button" class="outline" data-text="I’m a {{ my_type }} flatmate. What’s yours? {{ request.host_url }}" onclick="navigator.share ? navigator.share({text: this.dataset.text}) : open('https://wa.me/?text=' + encodeURIComponent(this.dataset.text))">Share my type</button></div>{% endif %}
 <p><a href="https://wa.me/?text={{ ('Find a flatmate on Casa: ' ~ request.host_url)|urlencode }}">📲 Invite friends on WhatsApp</a></p>
 <form method="post" action="/pause"><button class="outline">{{ 'Show my profile again' if p.get('hidden') else 'I found a flatmate: pause my profile' }}</button></form>
 <details><summary>Send feedback or report a bug</summary><form method="post" action="/feedback"><input name="body" maxlength="500" placeholder="What should be better?" required><button>Send</button></form></details>
@@ -448,19 +445,7 @@ def profile():
     if not rows and not msg:
         msg = "🎉 Welcome to Casa! Fill in your profile to see your matches."
     my_photos = [u for u in (photo_url(session["user_id"], n) for n in ("me", "room")) if u] if rows else []
-    my_type, badges = "", []
-    if rows:
-        my_type = flat_type(rows[0])
-        try:
-            client = db()
-            checks = [("📸 Show and tell", my_photos),
-                      ("🎉 Plan starter", client.table("events").select("id").eq("from_id", session["user_id"]).limit(1).execute().data),
-                      ("💬 Tribe voice", client.table("posts").select("id").eq("from_id", session["user_id"]).limit(1).execute().data),
-                      ("🤝 Matched", client.rpc("mutual_matches", {}).execute().data)]
-            badges = [name for name, earned in checks if earned]
-        except Exception:
-            pass  # badges are optional
-    return render_template_string(PROFILE, my_type=my_type, badges=badges, my_photos=my_photos, msg=msg, p=rows[0] if rows else {}, questions=QUESTIONS, cities=CITIES, areas=AREAS, private=PRIVATE, flags=FLAGS)
+    return render_template_string(PROFILE, my_photos=my_photos, msg=msg, p=rows[0] if rows else {}, questions=QUESTIONS, cities=CITIES, areas=AREAS, private=PRIVATE, flags=FLAGS)
 
 
 MATCHES = STYLE + TABS + """
