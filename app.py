@@ -284,9 +284,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
 PROFILE = STYLE + TABS + """
 <h3>Your profile</h3>
-{% if p %}<div class="card" style="background:#14121f;color:white;text-align:center"><small>MY FLATMATE TYPE</small><h2 style="color:#c6ff3d;margin:8px 0">{{ my_type }}</h2>
-<p>{% for b in badges %}<span style="display:inline-block;background:#6d28ff;border-radius:99px;padding:5px 11px;margin:3px">{{ b }}</span>{% endfor %}</p>
-<button type="button" data-text="I’m a {{ my_type }} flatmate. What’s yours? {{ request.host_url }}" onclick="navigator.share ? navigator.share({text: this.dataset.text}) : open('https://wa.me/?text=' + encodeURIComponent(this.dataset.text))">Share my type</button></div>{% endif %}
 {% if p %}{% set done = [p.get('bio'), p.get('metro'), p.get('move_in'), p.get('deposit') is not none, p.get('furnished') != 'Furnishing: any']|select|list|length %}
 <div class="card"><b>Profile {{ 50 + done * 10 }}% complete</b><progress max="100" value="{{ 50 + done * 10 }}"></progress>
 <small>Add your bio and room details under “more details”.</small></div>{% endif %}
@@ -335,6 +332,9 @@ PROFILE = STYLE + TABS + """
 </details>
 <button>Save profile</button>
 </form>
+{% if p %}<div class="card" style="text-align:center"><small>Just for fun: your flatmate type, from your answers</small><h2 style="margin:8px 0">{{ my_type }}</h2>
+<p>{% for b in badges %}<span style="display:inline-block;background:#efe8ff;border-radius:99px;padding:5px 11px;margin:3px">{{ b }}</span>{% endfor %}</p>
+<button type="button" class="outline" data-text="I’m a {{ my_type }} flatmate. What’s yours? {{ request.host_url }}" onclick="navigator.share ? navigator.share({text: this.dataset.text}) : open('https://wa.me/?text=' + encodeURIComponent(this.dataset.text))">Share my type</button></div>{% endif %}
 <p><a href="https://wa.me/?text={{ ('Find a flatmate on Casa: ' ~ request.host_url)|urlencode }}">📲 Invite friends on WhatsApp</a></p>
 <form method="post" action="/pause"><button class="outline">{{ 'Show my profile again' if p.get('hidden') else 'I found a flatmate: pause my profile' }}</button></form>
 <details><summary>Send feedback or report a bug</summary><form method="post" action="/feedback"><input name="body" maxlength="500" placeholder="What should be better?" required><button>Send</button></form></details>
