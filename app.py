@@ -256,6 +256,8 @@ setInterval(async () => {
 async function checkAlerts() {
   const data = await (await fetch("/alerts")).json();
   if (!data.who) return;
+  const flatTab = document.querySelector('nav a[href="/flat"]');
+  if (flatTab) flatTab.classList.toggle("dot", data.due > 0);
   const key = "seen-" + data.who;
   try {
     if (["/matches", "/chat"].some(p => location.pathname.startsWith(p))) localStorage.setItem(key, data.n);
@@ -695,7 +697,8 @@ def community():
 
 
 AGREEMENT = {"rent_split": "Rent and deposit split", "chores": "Chores",
-             "guests": "Guests", "notice": "Notice before moving out"}
+             "guests": "Guests", "notice": "Notice before moving out",
+             "splitwise": "Splitwise group invite link"}
 
 FLAT = STYLE + TABS + """
 {% if not flat %}
@@ -711,7 +714,24 @@ FLAT = STYLE + TABS + """
 <h3>Flat agreement</h3>
 <form method="post">{% for key, label in agreement.items() %}<label>{{ label }}<input name="{{ key }}" value="{{ flat[key] or '' }}" maxlength="300"></label>{% endfor %}
 <button name="do" value="agreement">Save agreement</button></form>
+<h3>Money requests</h3>
+{% set mine_due = asks|selectattr('to_id', 'equalto', me)|rejectattr('paid')|list %}
+{% if mine_due %}<div class="card" style="background:#c6ff3d"><b>🔔 You have {{ mine_due|length }} unpaid request(s).</b></div>{% endif %}
+<p><small>Everyone in your team can see all requests.</small></p>
+{% if names|length > 1 %}<form method="post" class="card">
+<select name="to_id" required><option value="">Ask whom?</option>{% for id, name in names.items() %}{% if id != me %}<option value="{{ id }}">{{ name }}</option>{% endif %}{% endfor %}</select>
+<input name="what" maxlength="100" placeholder="What for?" required>
+<input name="amount" type="number" min="1" step="0.01" placeholder="Amount (₹)" required>
+<input name="upi" maxlength="80" placeholder="Your UPI ID (optional, team can see it)">
+<button name="do" value="ask">Send request</button></form>
+{% else %}<p>Once a flatmate joins, you can ask them for money here.</p>{% endif %}
+{% for r in asks %}<div class="card"><b>{{ names.get(r.from_id, 'Former teammate') }}</b> asked <b>{{ names.get(r.to_id, 'Former teammate') }}</b> for ₹{{ r.amount }}<br>{{ r.what }}
+{% if r.upi %}<br>UPI: <b>{{ r.upi }}</b>{% endif %}
+{% if r.paid %}<br>✅ Marked paid{% elif me in (r.from_id, r.to_id) %}<form method="post"><input type="hidden" name="ask_id" value="{{ r.id }}"><button name="do" value="paid" class="outline">Mark as paid</button></form>{% else %}<br>⏳ Pending{% endif %}</div>{% endfor %}
 <h3>Expenses</h3>
+{% if flat.splitwise and flat.splitwise.startswith(('https://www.splitwise.com/', 'https://splitwise.com/')) %}
+<p><a href="{{ flat.splitwise }}" target="_blank" rel="noopener">💸 Open our Splitwise group</a></p>
+{% else %}<p><small>Use Splitwise? Paste your group’s invite link in the flat agreement above and save.</small></p>{% endif %}
 <form method="post"><input name="what" placeholder="What for?" maxlength="100" required>
 <input name="amount" type="number" min="1" step="0.01" placeholder="Amount you paid (₹)" required>
 <button name="do" value="expense">Add</button></form>
@@ -741,6 +761,13 @@ def flat():
             elif do == "chat":
                 note = {"flat_id": mine[0]["id"], "from_id": me, "body": request.form["body"]}
                 client.table("flat_messages").insert(note).execute()
+            elif do == "ask":
+                ask = {"flat_id": mine[0]["id"], "from_id": me, "to_id": request.form["to_id"],
+                       "what": request.form["what"], "amount": float(request.form["amount"]),
+                       "upi": request.form["upi"].strip() or None}
+                client.table("money_requests").insert(ask).execute()
+            elif do == "paid":
+                client.table("money_requests").update({"paid": True}).eq("id", int(request.form["ask_id"])).execute()
             elif do == "agreement":
                 terms = {k: request.form[k] for k in AGREEMENT}
                 client.table("flats").update(terms).eq("id", mine[0]["id"]).execute()
@@ -751,13 +778,14 @@ def flat():
             return redirect("/flat")
 
         flats = client.table("flats").select("*").execute().data
-        names, expenses, balances, chat = {}, [], {}, []
+        names, expenses, balances, chat, asks = {}, [], {}, [], []
         if flats:
             ids = [r["user_id"] for r in client.table("flat_members").select("user_id").execute().data]
             people = client.table("profiles").select("id,name").in_("id", ids).execute().data
             known = {p["id"]: p["name"] for p in people}
             names = {i: known.get(i, "Flatmate") for i in ids}
             chat = client.table("flat_messages").select("*").order("id", desc=True).limit(100).execute().data[::-1]
+            asks = client.table("money_requests").select("*").order("id", desc=True).limit(50).execute().data
             rows = client.table("expenses").select("*").order("id", desc=True).execute().data
             expenses = [e for e in rows if e["paid_by"] in names]
             share = sum(e["amount"] for e in expenses) / len(ids)
@@ -765,7 +793,7 @@ def flat():
     except Exception as e:
         return render_template_string(STYLE + TABS, msg=str(e))
     return render_template_string(FLAT, msg="", flat=flats[0] if flats else None, names=names,
-                                  expenses=expenses, balances=balances, chat=chat, me=me, agreement=AGREEMENT)
+                                  expenses=expenses, balances=balances, chat=chat, asks=asks, me=me, agreement=AGREEMENT)
 
 
 EVENTS = STYLE + TABS + """
@@ -835,7 +863,7 @@ def events():
 PRIVACY = STYLE + """
 <h3>Privacy policy</h3>
 <p>Casa is for people aged 18 or older.</p>
-<p><b>What we collect:</b> email, profile answers, area, budget, photos, optional home state and religion with your preferences, likes, messages, posts, events, team expenses, blocks and reports.</p>
+<p><b>What we collect:</b> email, profile answers, area, budget, photos, optional home state and religion with your preferences, likes, messages, posts, events, team expenses, money requests and any UPI ID you add, blocks and reports.</p>
 <p><b>Why:</b> to match flatmates, run the features you use and keep users safe.</p>
 <p><b>Who sees it:</b> logged-in users can see profiles and photos. Gender, home state and religion are used for matching and not shown. The app owner can access stored data. We use Supabase to store data and Render to host the site.</p>
 <p><b>Deleting:</b> use Delete account on your profile. Some records, such as reports and team details, may remain.</p>
@@ -913,7 +941,9 @@ def alerts():
         client, me = db(), session["user_id"]
         matched = len(client.rpc("mutual_matches", {}).execute().data)
         received = client.table("messages").select("id", count="exact").eq("to_id", me).limit(1).execute().count
-        return {"n": matched + received, "who": me}
+        due = (client.table("money_requests").select("id", count="exact")
+               .eq("to_id", me).eq("paid", False).limit(1).execute().count)
+        return {"n": matched + received, "who": me, "due": due}
     except Exception:
         return {"n": 0}
 
