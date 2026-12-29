@@ -1,6 +1,7 @@
 import io
 import math
 import os
+import time
 from datetime import date
 
 import httpx
@@ -118,6 +119,25 @@ def flat_type(p):
     owl = "Night Owl" if p["sleep"] else "Early Bird"
     tidy = "Chill Soul" if p["clean"] else "Neat Freak"
     return f"{['🎬', '💪', '🎧', '📚'][p['hobby']]} {owl} {tidy}"
+
+
+def keep(result):
+    session.permanent = True  # stay logged in after closing the app
+    session["token"] = result.session.access_token
+    session["refresh"] = result.session.refresh_token
+    session["expires"] = result.session.expires_at
+
+
+@app.before_request
+def renew_login():
+    if "token" not in session or session.get("expires", 0) > time.time() + 120:
+        return None
+    try:
+        client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
+        keep(client.auth.refresh_session(session["refresh"]))
+    except Exception:
+        session.clear()  # cannot renew, so ask them to log in again
+        return redirect("/")
 
 
 def db():
@@ -356,14 +376,14 @@ def login():
             elif request.form["action"] == "signup":
                 result = db().auth.sign_up(creds)
                 if result.session:  # email confirmation is off
-                    session["token"] = result.session.access_token
+                    keep(result)
                     session["user_id"] = result.user.id
                     return redirect("/profile")
                 session["pending_email"] = creds["email"]
                 return redirect("/verify")
             else:
                 result = db().auth.sign_in_with_password(creds)
-                session["token"] = result.session.access_token
+                keep(result)
                 session["user_id"] = result.user.id
                 return redirect("/profile")
         except Exception as e:
@@ -400,7 +420,7 @@ def verify():
                 code = request.form["code"].strip()
                 result = db().auth.verify_otp({"email": email, "token": code, "type": "email"})
                 session.pop("pending_email")
-                session["token"] = result.session.access_token
+                keep(result)
                 session["user_id"] = result.user.id
                 return redirect("/profile")
         except Exception as e:
@@ -910,7 +930,7 @@ def forgot():
                 result = client.auth.verify_otp(check)
                 client.auth.update_user({"password": request.form["password"]})
                 session.pop("reset_email", None)
-                session["token"] = result.session.access_token
+                keep(result)
                 session["user_id"] = result.user.id
                 return redirect("/profile")
         except Exception as e:
