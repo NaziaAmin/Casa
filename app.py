@@ -1045,6 +1045,16 @@ def remove():
     return redirect("/community" if kind == "posts" else "/events")
 
 
+@app.route("/delete-account")
+def delete_account_help():
+    return render_template_string(STYLE + """
+<h3>Delete your Casa account</h3>
+<p>Log in, open <b>Profile</b>, scroll down, tick <b>Delete my account permanently</b> and tap <b>Delete account</b>.</p>
+<p>Can't log in? Email <a href="mailto:{{ contact }}">{{ contact }}</a> from your registered address and ask us to delete your account.</p>
+<p>Your account, profile and uploaded profile and room photos are deleted. Reports, feedback and shared-team details may be kept for safety and records.</p>""",
+                                  msg="", contact=CONTACT)
+
+
 @app.post("/logout")
 def logout():
     session.clear()
