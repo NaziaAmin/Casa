@@ -231,7 +231,7 @@ SIGNUP = STYLE + """
 <form method="post" class="card">
 <label>Email<input name="email" type="email" placeholder="you@example.com" autocomplete="email" required></label>
 <label>Password<input name="password" type="password" placeholder="8+ characters" minlength="8" autocomplete="new-password" required></label>
-<label style="font-weight:400;font-size:.9rem"><input type="checkbox" name="adult" required>I am 18 or older and accept the <a href="/privacy">privacy policy</a></label>
+<label style="font-weight:400;font-size:.9rem"><input type="checkbox" name="adult" required>I am 18 or older and accept the <a href="/privacy">privacy policy</a> and <a href="/child-safety">child safety standards</a></label>
 <button name="action" value="signup">Create account</button>
 </form>
 <p style="text-align:center">Already have an account? <a href="/">Log in</a></p>"""
@@ -1052,6 +1052,19 @@ def delete_account_help():
 <p>Log in, open <b>Profile</b>, scroll down, tick <b>Delete my account permanently</b> and tap <b>Delete account</b>.</p>
 <p>Can't log in? Email <a href="mailto:{{ contact }}">{{ contact }}</a> from your registered address and ask us to delete your account.</p>
 <p>Your account, profile and uploaded profile and room photos are deleted. Reports, feedback and shared-team details may be kept for safety and records.</p>""",
+                                  msg="", contact=CONTACT)
+
+
+@app.route("/child-safety")
+def child_safety():
+    return render_template_string(STYLE + """
+<h3>Casa standards against child sexual abuse and exploitation (CSAE)</h3>
+<p>Casa is only for adults aged 18 or older.</p>
+<p>Casa strictly prohibits child sexual abuse and exploitation. This includes any child sexual abuse material (CSAM), sexualising a child, grooming, sextortion, trafficking, and using Casa to contact or arrange access to a child for abuse. It covers profiles, photos, chats, posts and plans.</p>
+<p><b>Report it:</b> use Report inside Casa, send feedback from your Profile, or email <a href="mailto:{{ contact }}">{{ contact }}</a>. Do not copy, save or forward abusive images.</p>
+<p><b>What we do:</b> we review reports, remove violating content, ban the accounts involved, and report child sexual abuse material and related offences to the relevant authorities, as the law requires. We also remove accounts found to belong to under-18s.</p>
+<p>In India, you can report at <a href="https://cybercrime.gov.in">cybercrime.gov.in</a>. A child in danger can be reported to Childline on 1098 or emergency services on 112.</p>
+<p><b>Child safety contact:</b> <a href="mailto:{{ contact }}">{{ contact }}</a></p>""",
                                   msg="", contact=CONTACT)
 
 
